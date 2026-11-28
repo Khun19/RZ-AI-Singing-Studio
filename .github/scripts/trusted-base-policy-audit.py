@@ -37,6 +37,12 @@ require(not any(isinstance(t, (AnchorToken, AliasToken)) for t in tokens),
         "anchors and aliases prohibited")
 data = documents[0]
 require(not any(str(k) == "<<" for _, k, _ in walk(data)), "YAML merge keys prohibited")
+expected_concurrency = {
+    "group": "automatic-merge-pr-${{ github.event.pull_request.number }}",
+    "cancel-in-progress": "false",
+}
+require(data.get("concurrency") == expected_concurrency,
+        "candidate concurrency is exactly scoped per PR and cannot cancel in-progress runs")
 permissions = data.get("permissions")
 require(isinstance(permissions, dict), "top-level permissions mapping exists")
 require(permissions == {"contents": "write", "pull-requests": "write"},
@@ -54,7 +60,7 @@ require(isinstance(trigger, dict) and set(trigger.keys()) == {"pull_request"},
         "only pull_request trigger is permitted")
 require(isinstance(trigger.get("pull_request"), dict), "pull_request trigger exists")
 branches = trigger["pull_request"].get("branches", [])
-require(isinstance(branches, list) and "main" in branches, "trigger targets main")
+require(branches == ["main"], "trigger branch filter is exactly [main] with no exclusions")
 scripts = []
 for name, job in jobs.items():
     guard = " ".join(str(job.get("if", "")).split())
