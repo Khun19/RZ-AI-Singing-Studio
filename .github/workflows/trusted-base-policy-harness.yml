@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   policy-audit:
-    if: github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false
+    if: github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout trusted base only
@@ -28,6 +28,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CANDIDATE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         shell: bash
         run: |
           set -euo pipefail
@@ -35,13 +36,16 @@ jobs:
           [[ "$EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$EXPECTED_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
-          jq -e --arg repo "$GITHUB_REPOSITORY" --arg head "$EXPECTED_HEAD_SHA" --arg base "$EXPECTED_BASE_SHA" '
+          [[ "$CANDIDATE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          jq -e --arg candidate_repo "$CANDIDATE_REPO" --arg head "$EXPECTED_HEAD_SHA" --arg base "$EXPECTED_BASE_SHA" '
             .state == "open" and .merged == false and .draft == false
             and .base.ref == "main"
-            and .head.repo.full_name == $repo
+            and .head.repo != null
+            and .head.repo.full_name == $candidate_repo
             and .head.sha == $head
             and .base.sha == $base
           ' <<<"$pr" >/dev/null
-          gh api --header "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/.github/workflows/automatic-pr-merge.yml?ref=$EXPECTED_HEAD_SHA" > candidate-workflow.yml
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2
+            "https://raw.githubusercontent.com/$CANDIDATE_REPO/$EXPECTED_HEAD_SHA/.github/workflows/automatic-pr-merge.yml" > candidate-workflow.yml
           test -s candidate-workflow.yml
           python3 .github/scripts/trusted-base-policy-audit.py candidate-workflow.yml
