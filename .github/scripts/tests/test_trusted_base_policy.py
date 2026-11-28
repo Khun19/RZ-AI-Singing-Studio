@@ -91,6 +91,8 @@ class Tests(unittest.TestCase):
         fetch_step = next(step for step in steps if step.get("name") == "Verify event and fetch candidate workflow as data")
         self.assertIn("CANDIDATE_REPO", fetch_step["env"])
         self.assertIn("raw.githubusercontent.com", fetch_step["run"])
+        shell_check = subprocess.run(["bash", "-n"], input=fetch_step["run"], capture_output=True, text=True)
+        self.assertEqual(shell_check.returncode, 0, shell_check.stdout + shell_check.stderr)
         self.assertNotIn("head.repo.full_name == github.repository", job["if"])
         self.assertTrue(any("trusted-base-policy-audit.py candidate-workflow.yml" in step.get("run", "") for step in steps))
 
