@@ -29,6 +29,12 @@ class Tests(unittest.TestCase):
     def test_alias(self): self.reject(SAFE + "\nextra: *p\n")
     def test_merge_key(self): self.reject(SAFE + "\nextra:\n  <<: {x: y}\n")
     def test_wrong_branch(self): self.reject(SAFE.replace("branches: [main]", "branches: [dev]"))
+    def test_branch_exclusion_rejected(self):
+        self.reject(SAFE.replace("branches: [main]", "branches: [main, '!main']"))
+    def test_concurrency_cancel_true_rejected(self):
+        self.reject(SAFE.replace("cancel-in-progress: false", "cancel-in-progress: true"))
+    def test_concurrency_group_collision_rejected(self):
+        self.reject(SAFE.replace("automatic-merge-pr-${{ github.event.pull_request.number }}", "android-ci-${{ github.event.pull_request.number }}"))
     def test_missing_job_guard(self): self.reject(SAFE.replace("github.event.pull_request.draft == false", "github.event.pull_request.draft == true", 1))
     def test_missing_draft_api_check(self): self.reject(SAFE.replace(' and .draft == false', ""))
     def test_missing_head_sha_api_check(self): self.reject(SAFE.replace(" and .head.sha == $head", ""))
@@ -74,12 +80,18 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(jobs), 1)
         steps = next(iter(jobs.values()))["steps"]
         self.assertNotIn("concurrency", harness)
+        job = next(iter(jobs.values()))
+        self.assertEqual(job["if"], "github.event.pull_request.base.ref == 'main' && github.event.pull_request.draft == false")
+        self.assertEqual(len(steps), 3)
         checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
         self.assertEqual(checkout["uses"], "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683")
         self.assertTrue(checkout["with"]["ref"].endswith("github.event.pull_request.base.sha }}"))
         self.assertEqual(checkout["with"]["persist-credentials"], "false")
         self.assertTrue(any("PyYAML==6.0.2" in step.get("run", "") for step in steps))
-        self.assertTrue(any("candidate-workflow.yml" in step.get("run", "") for step in steps))
+        fetch_step = next(step for step in steps if step.get("name") == "Verify event and fetch candidate workflow as data")
+        self.assertIn("CANDIDATE_REPO", fetch_step["env"])
+        self.assertIn("raw.githubusercontent.com", fetch_step["run"])
+        self.assertNotIn("head.repo.full_name == github.repository", job["if"])
         self.assertTrue(any("trusted-base-policy-audit.py candidate-workflow.yml" in step.get("run", "") for step in steps))
 
 if __name__ == "__main__":
