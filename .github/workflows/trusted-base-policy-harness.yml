@@ -45,7 +45,7 @@ jobs:
             and .head.sha == $head
             and .base.sha == $base
           ' <<<"$pr" >/dev/null
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
             "https://raw.githubusercontent.com/$CANDIDATE_REPO/$EXPECTED_HEAD_SHA/.github/workflows/automatic-pr-merge.yml" > candidate-workflow.yml
           test -s candidate-workflow.yml
           python3 .github/scripts/trusted-base-policy-audit.py candidate-workflow.yml
