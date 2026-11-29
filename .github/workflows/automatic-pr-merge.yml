@@ -15,14 +15,14 @@ concurrency:
 
 jobs:
   enable-github-auto-merge:
-    name: Enable ruleset-gated automatic squash merge
+    name: Request ruleset-gated native squash auto-merge
     if: >-
       github.event.pull_request.base.ref == 'main' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
-      - name: Verify current PR identity and exact head
+      - name: Verify current PR identity and exact event head/base
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -44,7 +44,7 @@ jobs:
           ' <<<"$pr" >/dev/null
           echo "PR identity and exact event SHAs verified."
 
-      - name: Queue native GitHub auto-merge
+      - name: Enable native auto-merge with exact-head protection
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -54,4 +54,3 @@ jobs:
           set -euo pipefail
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$EXPECTED_HEAD_SHA"
           echo "GitHub native auto-merge enabled. GitHub will merge only after all active ruleset requirements pass."
-
