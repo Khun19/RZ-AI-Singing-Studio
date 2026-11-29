@@ -53,4 +53,4 @@ jobs:
         run: |
           set -euo pipefail
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$EXPECTED_HEAD_SHA"
-          echo "Native auto-merge requested. GitHub waits for active ruleset/required checks; this workflow does not call merge-async."
+          echo "GitHub native auto-merge enabled. GitHub will merge only after all active ruleset requirements pass."
