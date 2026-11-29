@@ -18,7 +18,7 @@ def extract_live_jq_predicate():
     data = yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     steps = next(iter(data["jobs"].values()))["steps"]
     script = steps[0]["run"]
-    match = re.search(r"jq -e .*? '\n(.*?)\n\s*' <<<", script, re.S)
+    match = re.search(r"jq -e .*? '[\r\n]+(.*?)[\r\n]+\s*' <<<", script, re.S)
     if not match:
         raise AssertionError("could not extract jq predicate from live workflow")
     return match.group(1)
