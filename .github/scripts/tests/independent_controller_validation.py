@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 CONTROLLER = ROOT / ".github/workflows/trusted-auto-merge-controller.yml"
 BLOCKED = {
     ".github/workflows/trusted-auto-merge-controller.yml",
