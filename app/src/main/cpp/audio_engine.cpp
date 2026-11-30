@@ -6,7 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cstdint>
+#include <cstdint>\n#include <chrono>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -89,7 +89,7 @@ public:
         mLastError.store(0, std::memory_order_relaxed);
         mCaptureDropped.store(0, std::memory_order_relaxed);
         mPlaybackUnderrun.store(0, std::memory_order_relaxed);
-        mCallbackCount.store(0, std::memory_order_relaxed);
+        mCallbackCount.store(0, std::memory_order_relaxed);\n        for (auto &bucket : mCallbackDurationBuckets) bucket.store(0, std::memory_order_relaxed);\n        mCallbackDurationMaxUs.store(0, std::memory_order_relaxed);
         mCapturedFrames.store(0, std::memory_order_relaxed);
         mPlayedFrames.store(0, std::memory_order_relaxed);
 
@@ -146,6 +146,7 @@ public:
             int32_t numInputFrames,
             void *outputData,
             int32_t numOutputFrames) override {
+        const auto callbackStart = std::chrono::steady_clock::now();
         auto *output = static_cast<float *>(outputData);
         const auto *input = static_cast<const float *>(inputData);
         const int32_t outputSamples = numOutputFrames * kOutputChannels;
@@ -187,6 +188,9 @@ public:
         mPlayedFrames.fetch_add(static_cast<uint64_t>(numOutputFrames),
                                  std::memory_order_relaxed);
         mCallbackCount.fetch_add(1, std::memory_order_relaxed);
+        const auto elapsedUs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - callbackStart).count());
+        recordCallbackDuration(elapsedUs);
         return oboe::DataCallbackResult::Continue;
     }
 
@@ -213,6 +217,11 @@ public:
             << ",\"inputBackend\":\"" << backendName(mInputStream) << "\""
             << ",\"sharingMode\":\"" << sharingName(mOutputStream) << "\""
             << ",\"callbacks\":" << mCallbackCount.load()
+            << ",\"callbackDurationHistogramUs\":[\"<=100\",\"<=250\",\"<=500\",\"<=1000\",\"<=2000\",\"<=5000\",\"<=10000\",\">10000\"]"
+            << ",\"callbackDurationBuckets\":[" << mCallbackDurationBuckets[0].load() << "," << mCallbackDurationBuckets[1].load() << "," << mCallbackDurationBuckets[2].load() << "," << mCallbackDurationBuckets[3].load() << "," << mCallbackDurationBuckets[4].load() << "," << mCallbackDurationBuckets[5].load() << "," << mCallbackDurationBuckets[6].load() << "," << mCallbackDurationBuckets[7].load() << "]"
+            << ",\"callbackDurationMaxUs\":" << mCallbackDurationMaxUs.load()
+            << ",\"callbackDurationPercentilesApproxUs\":{\"p50\":" << percentileUpperBound(0.50)
+            << ",\"p95\":" << percentileUpperBound(0.95) << ",\"p99\":" << percentileUpperBound(0.99) << "}"
             << ",\"capturedFrames\":" << mCapturedFrames.load()
             << ",\"playedFrames\":" << mPlayedFrames.load()
             << ",\"captureDroppedFrames\":" << mCaptureDropped.load()
@@ -300,7 +309,7 @@ private:
     std::atomic<uint64_t> mCapturedFrames{0};
     std::atomic<uint64_t> mPlayedFrames{0};
     std::atomic<uint64_t> mCaptureDropped{0};
-    std::atomic<uint64_t> mPlaybackUnderrun{0};
+    std::atomic<uint64_t> mPlaybackUnderrun{0};\n    std::atomic<uint64_t> mCallbackDurationBuckets[8]{};\n    std::atomic<uint64_t> mCallbackDurationMaxUs{0};
 };
 
 void StreamErrorCallback::onErrorAfterClose(
