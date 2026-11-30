@@ -32,6 +32,18 @@ class TrustedControllerTests(unittest.TestCase):
         self.assertEqual(checkout["with"]["ref"], "$" + "{{ github.event.pull_request.base.sha }}")
         self.assertEqual(checkout["with"]["persist-credentials"], "false")
 
+    def test_bootstrap_and_trust_sensitive_paths_are_rejected(self):
+        scripts = "\n".join(step.get("run", "") for step in self.data["jobs"]["policy-audit"]["steps"])
+        for path in (
+            ".github/workflows/trusted-auto-merge-controller.yml",
+            ".github/scripts/trusted-base-policy-audit.py",
+            ".github/workflows/trusted-base-policy-harness.yml",
+            ".github/scripts/tests/test_trusted_auto_merge_controller.py",
+        ):
+            self.assertIn(path, scripts)
+        self.assertIn("pulls/$PR_NUMBER/files", scripts)
+        self.assertIn("Blocked trust-boundary change", scripts)
+
     def test_privileged_job_has_narrow_permission(self):
         job = self.data["jobs"]["request-native-auto-merge"]
         self.assertEqual(job["permissions"], {"contents": "read", "pull-requests": "write"})
