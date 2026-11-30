@@ -233,6 +233,26 @@ public:
     }
 
 private:
+    void recordCallbackDuration(uint64_t durationUs) noexcept {
+        constexpr uint64_t bounds[] = {100, 250, 500, 1000, 2000, 5000, 10000};
+        size_t bucket = 0;
+        while (bucket < 7 && durationUs > bounds[bucket]) ++bucket;
+        mCallbackDurationBuckets[bucket].fetch_add(1, std::memory_order_relaxed);
+        uint64_t observed = mCallbackDurationMaxUs.load(std::memory_order_relaxed);
+        while (durationUs > observed && !mCallbackDurationMaxUs.compare_exchange_weak(observed, durationUs, std::memory_order_relaxed)) {}
+    }
+    uint64_t percentileUpperBound(double percentile) const {
+        const uint64_t total = mCallbackCount.load(std::memory_order_relaxed);
+        if (total == 0) return 0;
+        const uint64_t target = static_cast<uint64_t>(total * percentile + 0.999);
+        constexpr uint64_t bounds[] = {100, 250, 500, 1000, 2000, 5000, 10000};
+        uint64_t cumulative = 0;
+        for (size_t i = 0; i < 8; ++i) {
+            cumulative += mCallbackDurationBuckets[i].load(std::memory_order_relaxed);
+            if (cumulative >= target) return i < 7 ? bounds[i] : mCallbackDurationMaxUs.load();
+        }
+        return mCallbackDurationMaxUs.load();
+    }
     oboe::Result openStreamsLocked(oboe::SharingMode sharingMode) {
         oboe::AudioStreamBuilder outputBuilder;
         outputBuilder.setDirection(oboe::Direction::Output)
@@ -309,7 +329,8 @@ private:
     std::atomic<uint64_t> mCapturedFrames{0};
     std::atomic<uint64_t> mPlayedFrames{0};
     std::atomic<uint64_t> mCaptureDropped{0};
-    std::atomic<uint64_t> mPlaybackUnderrun{0};\n    std::atomic<uint64_t> mCallbackDurationBuckets[8]{};\n    std::atomic<uint64_t> mCallbackDurationMaxUs{0};
+    std::atomic<uint64_t> mPlaybackUnderrun{0};
+    std::atomic<uint64_t> mCallbackDurationBuckets[8]{};\n    std::atomic<uint64_t> mCallbackDurationMaxUs{0};
 };
 
 void StreamErrorCallback::onErrorAfterClose(
