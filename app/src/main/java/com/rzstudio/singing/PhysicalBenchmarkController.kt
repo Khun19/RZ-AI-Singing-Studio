@@ -61,7 +61,7 @@ class PhysicalBenchmarkController(
         val deviceJson = context?.let {
             "\"manufacturer\":${jsonString(Build.MANUFACTURER)},\"model\":${jsonString(Build.MODEL)},\"sdk\":${Build.VERSION.SDK_INT},\"packageName\":${jsonString(it.packageName)}"
         } ?: "\"deviceContext\":null"
-        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"failure":${jsonString(failure)},"provenance":{"sourceSha":${jsonString(sourceSha)},"sourceShaStatus":${jsonString(if (sourceSha == null) "NOT_SUPPLIED" else "SUPPLIED")},"apkSha256":${jsonString(apkSha)},"apkSha256Status":${jsonString(if (apkSha == null) "UNAVAILABLE" else "CALCULATED")},"$deviceJson"},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
+        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"failure":${jsonString(failure)},"provenance":{"sourceSha":${jsonString(sourceSha)},"sourceShaStatus":${jsonString(if (sourceSha == null) "NOT_SUPPLIED" else "SUPPLIED")},"apkSha256":${jsonString(apkSha)},"apkSha256Status":${jsonString(if (apkSha == null) "UNAVAILABLE" else "CALCULATED")},$deviceJson},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
     }
 
     fun export(file: File): File {
