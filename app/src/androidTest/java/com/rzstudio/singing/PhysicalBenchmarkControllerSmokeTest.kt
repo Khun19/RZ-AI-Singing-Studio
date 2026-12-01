@@ -28,7 +28,8 @@ class PhysicalBenchmarkControllerSmokeTest {
             assertTrue(parsed.getJSONObject("deviceInventory").has("atStart"))
             assertTrue(parsed.getJSONObject("deviceInventory").has("atStop"))
             assertTrue(parsed.getJSONObject("deviceInventory").getBoolean("inventorySnapshotsOnly"))
-            assertTrue(parsed.getJSONObject("deviceInventory").getString("routeChangeTracking") == "NOT_IMPLEMENTED")
+            assertTrue(parsed.getJSONObject("deviceInventory").getString("routeChangeTracking") == "ANDROID_AUDIO_DEVICE_CALLBACK_EVENTS")
+            assertTrue(parsed.getJSONObject("deviceInventory").getJSONArray("events").length() == 0)
         }
     }
 
