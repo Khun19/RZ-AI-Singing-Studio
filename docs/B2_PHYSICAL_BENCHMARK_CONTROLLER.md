@@ -6,7 +6,8 @@ Build on the B1 callback diagnostics (PR #31, base commit `4fe64503af7d6fd72cf78
 ## Controller requirements
 - Deterministic Start / Stop lifecycle and state machine (IDLE, STARTING, RUNNING, STOPPING, COMPLETE, FAILED).
 - Explicit AAudio request where supported; report actual Oboe backend, never label a request as a verified backend without checking stream properties.
-- Record negotiated output stream configuration: sample rate, channels, format, frames per burst, buffer size/capacity, device/route when reliably available.
+- Record negotiated output stream configuration: sample rate, channels, format, frames per burst, buffer size/capacity, output device ID when reliably available.
+- Report input/output device IDs and Oboe stream XRun counters separately; negative/unavailable values must not be interpreted as measured zero.
 - Input configuration must be reported separately and only when an input stream is opened.
 - XRun metric: use Oboe/AAudio-supported counter if available; otherwise emit null / unsupported, never synthesize a value.
 - Define app-level playback underrun and capture-drop counters separately from XRun.
