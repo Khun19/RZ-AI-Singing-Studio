@@ -95,6 +95,27 @@ private fun SingingStudioApp() {
     var isRecording by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ready") }
     var takes by remember { mutableStateOf(TakeStore.list(context)) }
+    val benchmarkController = remember(context) { PhysicalBenchmarkController(context = context) }
+    var benchmarkState by remember { mutableStateOf(PhysicalBenchmarkController.State.IDLE) }
+    var benchmarkStatus by remember { mutableStateOf("Not started") }
+
+    val benchmarkExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                    it.write(benchmarkController.evidenceJson())
+                } ?: error("Could not open selected export destination")
+            }
+            benchmarkStatus = if (result.isSuccess) "JSON evidence exported" else
+                "Export failed: ${result.exceptionOrNull()?.javaClass?.simpleName ?: "unknown error"}"
+        }
+    }
+
+    DisposableEffect(benchmarkController) {
+        onDispose { runCatching { benchmarkController.close() } }
+    }
 
     LaunchedEffect(takePlayer, isTakePlaying) {
         while (true) {
@@ -406,6 +427,64 @@ private fun SingingStudioApp() {
                         }
                     }
                 }
+            }
+
+            StudioCard {
+                Text("PHYSICAL AUDIO BENCHMARK", color = StudioAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(
+                    "Run a local Oboe input/output diagnostic session on this phone. No audio is uploaded. Physical acceptance remains NOT_RUN until the exported evidence is reviewed.",
+                    color = Color.LightGray,
+                    fontSize = 13.sp
+                )
+                Text("Controller: $benchmarkState", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(benchmarkStatus, color = Color.LightGray, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+                                != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                benchmarkStatus = "Grant microphone permission, then tap Start Benchmark again"
+                                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                val result = runCatching { benchmarkController.start() }
+                                benchmarkState = benchmarkController.state
+                                benchmarkStatus = result.fold(
+                                    onSuccess = { code -> if (code == 0) "Benchmark running — keep the app open while testing" else "Engine start failed: $code" },
+                                    onFailure = { error -> "Start failed: ${error.message ?: error.javaClass.simpleName}" }
+                                )
+                            }
+                        },
+                        enabled = benchmarkState != PhysicalBenchmarkController.State.RUNNING &&
+                            benchmarkState != PhysicalBenchmarkController.State.STARTING &&
+                            benchmarkState != PhysicalBenchmarkController.State.STOPPING,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Start Benchmark") }
+                    Button(
+                        onClick = {
+                            val result = runCatching { benchmarkController.stop() }
+                            benchmarkState = benchmarkController.state
+                            benchmarkStatus = result.fold(
+                                onSuccess = { code -> if (benchmarkController.state == PhysicalBenchmarkController.State.COMPLETE) "Benchmark completed (code $code)" else "Benchmark ended with errors (code $code)" },
+                                onFailure = { error -> "Stop failed: ${error.message ?: error.javaClass.simpleName}" }
+                            )
+                        },
+                        enabled = benchmarkState == PhysicalBenchmarkController.State.RUNNING ||
+                            benchmarkState == PhysicalBenchmarkController.State.FAILED,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Stop") }
+                }
+                Button(
+                    onClick = {
+                        benchmarkExportLauncher.launch("rz-physical-benchmark-${System.currentTimeMillis()}.json")
+                    },
+                    enabled = benchmarkState != PhysicalBenchmarkController.State.IDLE &&
+                        benchmarkState != PhysicalBenchmarkController.State.STARTING &&
+                        benchmarkState != PhysicalBenchmarkController.State.RUNNING &&
+                        benchmarkState != PhysicalBenchmarkController.State.STOPPING,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Export JSON Evidence") }
+                Text("Acceptance: NOT_RUN", color = StudioAccent, fontSize = 12.sp)
             }
 
             StudioCard {
