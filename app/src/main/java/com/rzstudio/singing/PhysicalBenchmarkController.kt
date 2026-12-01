@@ -1,10 +1,15 @@
 package com.rzstudio.singing
 
+import android.content.Context
+import android.os.Build
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 
 /** B2 controller for repeatable user-triggered benchmark sessions. */
 class PhysicalBenchmarkController(
+    private val context: Context? = null,
+    private val sourceSha: String? = null,
     private val engine: AudioEngine = AudioEngine(),
     private val clock: () -> String = { Instant.now().toString() }
 ) : AutoCloseable {
@@ -50,10 +55,13 @@ class PhysicalBenchmarkController(
         return result
     }
 
-    /** Wraps native diagnostics as a JSON object; no latency claims are inferred. */
     @Synchronized fun evidenceJson(): String {
         val native = engine.diagnostics()
-        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"failure":${jsonString(failure)},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
+        val apkSha = context?.let { sha256(File(it.applicationInfo.sourceDir)) }
+        val deviceJson = context?.let {
+            "\"manufacturer\":${jsonString(Build.MANUFACTURER)},\"model\":${jsonString(Build.MODEL)},\"sdk\":${Build.VERSION.SDK_INT},\"packageName\":${jsonString(it.packageName)}"
+        } ?: "\"deviceContext\":null"
+        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"failure":${jsonString(failure)},"provenance":{"sourceSha":${jsonString(sourceSha)},"sourceShaStatus":${jsonString(if (sourceSha == null) "NOT_SUPPLIED" else "SUPPLIED")},"apkSha256":${jsonString(apkSha)},"apkSha256Status":${jsonString(if (apkSha == null) "UNAVAILABLE" else "CALCULATED")},"$deviceJson"},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
     }
 
     fun export(file: File): File {
@@ -66,6 +74,20 @@ class PhysicalBenchmarkController(
         if (state == State.RUNNING) stop()
         engine.close()
     }
+
+    private fun sha256(file: File): String? = try {
+        if (!file.exists() || !file.isFile) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    } catch (_: Exception) { null }
 
     private fun jsonString(value: String?): String = value?.let {
         "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
