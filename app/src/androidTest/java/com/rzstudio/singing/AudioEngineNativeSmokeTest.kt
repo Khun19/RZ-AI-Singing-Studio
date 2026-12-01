@@ -16,6 +16,9 @@ class AudioEngineNativeSmokeTest {
             val diagnostics = engine.diagnostics()
             assertTrue(diagnostics.contains("\"running\":false"))
             assertTrue(diagnostics.contains("\"actualBackend\":\"CLOSED\""))
+            assertTrue(diagnostics.contains("\"callbackDurationBuckets\":[0,0,0,0,0,0,0,0]"))
+            assertTrue(diagnostics.contains("\"callbackDurationMaxUs\":0"))
+            assertTrue(diagnostics.contains("\"callbackDurationPercentilesApproxUs\""))
         }
     }
 
