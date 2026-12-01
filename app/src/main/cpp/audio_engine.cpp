@@ -215,9 +215,10 @@ public:
             << ",\"outputChannels\":" << (mOutputStream ? mOutputStream->getChannelCount() : 0)
             << ",\"outputDeviceId\":" << (mOutputStream ? mOutputStream->getDeviceId() : -1)
             << ",\"inputDeviceId\":" << (mInputStream ? mInputStream->getDeviceId() : -1)
-            << ",\"outputXRunCount\":" << (mOutputStream ? mOutputStream->getXRunCount() : -1)
-            << ",\"inputXRunCount\":" << (mInputStream ? mInputStream->getXRunCount() : -1)
-            << ",\"xRunMetricsAvailable\":" << ((mOutputStream && mInputStream) ? "true" : "false")
+            << ",\"outputXRunCount\":" << xRunCountJson(mOutputStream)
+            << ",\"inputXRunCount\":" << xRunCountJson(mInputStream)
+            << ",\"outputXRunSupported\":" << (mOutputStream && mOutputStream->isXRunCountSupported() ? "true" : "false")
+            << ",\"inputXRunSupported\":" << (mInputStream && mInputStream->isXRunCountSupported() ? "true" : "false")
             << ",\"framesPerBurst\":" << (mOutputStream ? mOutputStream->getFramesPerBurst() : 0)
             << ",\"bufferSizeFrames\":" << (mOutputStream ? mOutputStream->getBufferSizeInFrames() : 0)
             << ",\"bufferCapacityFrames\":" << (mOutputStream ? mOutputStream->getBufferCapacityInFrames() : 0)
@@ -241,6 +242,12 @@ public:
     }
 
 private:
+    static std::string xRunCountJson(const std::shared_ptr<oboe::AudioStream> &stream) {
+        if (!stream || !stream->isXRunCountSupported()) return "null";
+        const auto result = stream->getXRunCount();
+        return result ? std::to_string(result.value()) : "null";
+    }
+
     void recordCallbackDuration(uint64_t durationUs) noexcept {
         constexpr uint64_t bounds[] = {100, 250, 500, 1000, 2000, 5000, 10000};
         size_t bucket = 0;
