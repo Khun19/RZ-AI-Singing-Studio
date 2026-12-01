@@ -19,6 +19,11 @@ class PhysicalBenchmarkControllerSmokeTest {
             assertTrue(parsed.getJSONObject("provenance").has("sourceShaStatus"))
             assertTrue(parsed.getJSONObject("provenance").has("apkSha256Status"))
             assertTrue(parsed.getJSONObject("engineDiagnostics").has("running"))
+            assertTrue(parsed.getJSONObject("engineDiagnostics").has("outputDeviceId"))
+            assertTrue(parsed.getJSONObject("engineDiagnostics").has("inputDeviceId"))
+            assertTrue(parsed.getJSONObject("engineDiagnostics").has("outputXRunCount"))
+            assertTrue(parsed.getJSONObject("engineDiagnostics").has("inputXRunCount"))
+            assertTrue(parsed.getJSONObject("engineDiagnostics").has("xRunMetricsAvailable"))
         }
     }
 
