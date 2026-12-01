@@ -114,4 +114,10 @@ Keep CI, emulator install/launch, physical stream capability, loopback latency, 
 The Oboe engine is not production-accepted until exact-head CI, native smoke tests, physical Redmi stream validation, loopback latency, drift, route changes, 30-minute stability, resource measurements, durable recording integration and fallback behavior all pass with inspectable evidence.
 
 
-## B1 instrumentation status (implementation branch)\n\n- Native Oboe callback execution time is measured using steady-clock elapsed microseconds and recorded in fixed atomic histogram buckets (<=100, <=250, <=500, <=1000, <=2000, <=5000, <=10000, >10000 microseconds).\n- Diagnostics expose bucket counts, maximum observed callback duration and approximate p50/p95/p99 bucket upper bounds. These are approximate histogram estimates, not exact percentiles.\n- Counters reset at engine start. No audio samples are exported by this instrumentation.\n- Callback timing itself is a diagnostic approximation and instrumentation overhead is not separately calibrated.\n- B1 remains pending CI and device review; metrics availability and interpretation must be verified on the actual device.\n
+## B1 instrumentation status (implementation branch)
+
+- Native Oboe callback execution time is measured using steady-clock elapsed microseconds and recorded in fixed atomic histogram buckets (<=100, <=250, <=500, <=1000, <=2000, <=5000, <=10000, >10000 microseconds).
+- Diagnostics expose bucket counts, maximum observed callback duration and approximate p50/p95/p99 bucket upper bounds. These are approximate histogram estimates, not exact percentiles.
+- Counters reset at engine start. No audio samples are exported by this instrumentation.
+- Callback timing itself is a diagnostic approximation and instrumentation overhead is not separately calibrated.
+- B1 remains pending CI and device review; metrics availability and interpretation must be verified on the actual device.
