@@ -51,6 +51,10 @@ class PhysicalBenchmarkController(
         val result = try { engine.start() } catch (t: Throwable) {
             failure = t.message ?: t.javaClass.simpleName
             state = State.FAILED
+            stoppedAt = clock()
+            devicesAtStopJson = context?.let { audioDeviceInventoryJson(it) }
+            sessionDurationMs = sessionStartElapsedMs?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) }
+            unregisterDeviceCallback()
             throw t
         }
         startResult = result
@@ -64,15 +68,19 @@ class PhysicalBenchmarkController(
     @Synchronized fun stop(): Int {
         check(state == State.RUNNING || state == State.FAILED) { "Cannot stop from $state" }
         state = State.STOPPING
-        val result = engine.stop()
-        stopResult = result
-        stoppedAt = clock()
-        devicesAtStopJson = context?.let { audioDeviceInventoryJson(it) }
-        unregisterDeviceCallback()
-        sessionDurationMs = sessionStartElapsedMs?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) }
-        if (result == 0 && failure == null) state = State.COMPLETE else {
-            failure = failure ?: "Engine stop returned $result"
-            state = State.FAILED
+        var result = -1
+        try {
+            result = engine.stop()
+            stopResult = result
+            if (result != 0 && failure == null) failure = "Engine stop returned $result"
+        } catch (t: Throwable) {
+            failure = failure ?: (t.message ?: t.javaClass.simpleName)
+        } finally {
+            stoppedAt = clock()
+            devicesAtStopJson = context?.let { audioDeviceInventoryJson(it) }
+            unregisterDeviceCallback()
+            sessionDurationMs = sessionStartElapsedMs?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) }
+            state = if (result == 0 && failure == null) State.COMPLETE else State.FAILED
         }
         return result
     }
