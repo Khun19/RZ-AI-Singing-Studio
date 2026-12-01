@@ -7,10 +7,10 @@ Build on the B1 callback diagnostics (PR #31, base commit `4fe64503af7d6fd72cf78
 - Deterministic Start / Stop lifecycle and state machine (IDLE, STARTING, RUNNING, STOPPING, COMPLETE, FAILED).
 - Explicit AAudio request where supported; report actual Oboe backend, never label a request as a verified backend without checking stream properties.
 - Record negotiated output stream configuration: sample rate, channels, format, frames per burst, buffer size/capacity, output device ID when reliably available.
-- Report input/output device IDs and Oboe stream XRun counters separately; negative/unavailable values must not be interpreted as measured zero.
+- Report input/output device IDs and Oboe stream XRun counters separately. XRun query errors/unavailable support must serialize as null with support status; never infer a measured zero.
 - Input configuration must be reported separately and only when an input stream is opened.
 - XRun metric: use Oboe/AAudio-supported counter if available; otherwise emit null / unsupported, never synthesize a value.
-- Define app-level playback underrun and capture-drop counters separately from XRun.
+- Define app-level playback queue shortfall (sample count) and capture ring-buffer drops (frame count) separately from endpoint XRun counts; do not treat them as interchangeable.
 - Add callback-duration histogram and aggregate statistics from B1; label bucket-derived percentile estimates as approximate.
 - Export a session JSON file locally using safe app storage and Android share/export UI; no audio content or telemetry upload.
 - Evidence provenance: source commit SHA and installed APK SHA-256, build/package version, device model/API, benchmark timestamp and duration.
@@ -67,5 +67,6 @@ Build on the B1 callback diagnostics (PR #31, base commit `4fe64503af7d6fd72cf78
 ## Safety / acceptance
 - No audio content is recorded, uploaded, or retained by this benchmark controller.
 - No production backend promotion or merge implied by CI.
+- Oboe endpoint XRun counts and app ring-buffer shortfall/drop counters are different metrics and must remain separately named and interpreted.
 - Missing route, XRun, source SHA, APK SHA, or device evidence must be explicitly represented as unavailable, not guessed.
 - Keep PR draft until validation is complete.
