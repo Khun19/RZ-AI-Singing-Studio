@@ -29,7 +29,8 @@ class PhysicalBenchmarkController(
         check(state == State.IDLE || state == State.COMPLETE || state == State.FAILED) { "Cannot start from $state" }
         state = State.STARTING
         startedAt = clock()
-        sessionStartElapsedMs = SystemClock.elapsedRealtime()\n        sessionDurationMs = null
+        sessionStartElapsedMs = SystemClock.elapsedRealtime()
+        sessionDurationMs = null
         stoppedAt = null
         failure = null
         stopResult = null
