@@ -6,7 +6,8 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cstdint>\n#include <chrono>
+#include <cstdint>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -89,7 +90,9 @@ public:
         mLastError.store(0, std::memory_order_relaxed);
         mCaptureDropped.store(0, std::memory_order_relaxed);
         mPlaybackUnderrun.store(0, std::memory_order_relaxed);
-        mCallbackCount.store(0, std::memory_order_relaxed);\n        for (auto &bucket : mCallbackDurationBuckets) bucket.store(0, std::memory_order_relaxed);\n        mCallbackDurationMaxUs.store(0, std::memory_order_relaxed);
+        mCallbackCount.store(0, std::memory_order_relaxed);
+        for (auto &bucket : mCallbackDurationBuckets) bucket.store(0, std::memory_order_relaxed);
+        mCallbackDurationMaxUs.store(0, std::memory_order_relaxed);
         mCapturedFrames.store(0, std::memory_order_relaxed);
         mPlayedFrames.store(0, std::memory_order_relaxed);
 
@@ -330,7 +333,8 @@ private:
     std::atomic<uint64_t> mPlayedFrames{0};
     std::atomic<uint64_t> mCaptureDropped{0};
     std::atomic<uint64_t> mPlaybackUnderrun{0};
-    std::atomic<uint64_t> mCallbackDurationBuckets[8]{};\n    std::atomic<uint64_t> mCallbackDurationMaxUs{0};
+    std::atomic<uint64_t> mCallbackDurationBuckets[8]{};
+    std::atomic<uint64_t> mCallbackDurationMaxUs{0};
 };
 
 void StreamErrorCallback::onErrorAfterClose(
