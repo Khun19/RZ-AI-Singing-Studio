@@ -25,6 +25,10 @@ class PhysicalBenchmarkControllerSmokeTest {
             assertTrue(parsed.getJSONObject("engineDiagnostics").has("inputXRunCount"))
             assertTrue(parsed.getJSONObject("engineDiagnostics").has("outputXRunSupported"))
             assertTrue(parsed.getJSONObject("engineDiagnostics").has("inputXRunSupported"))
+            assertTrue(parsed.getJSONObject("deviceInventory").has("atStart"))
+            assertTrue(parsed.getJSONObject("deviceInventory").has("atStop"))
+            assertTrue(parsed.getJSONObject("deviceInventory").getBoolean("inventorySnapshotsOnly"))
+            assertTrue(parsed.getJSONObject("deviceInventory").getString("routeChangeTracking") == "NOT_IMPLEMENTED")
         }
     }
 
