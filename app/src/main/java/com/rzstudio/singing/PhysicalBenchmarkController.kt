@@ -147,27 +147,31 @@ class PhysicalBenchmarkController(
     }
 
     @Suppress("DEPRECATION")
-    private fun audioDeviceInventoryJson(ctx: Context): String? = try {
-        val manager = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
-        val devices = manager.getDevices(AudioManager.GET_DEVICES_ALL)
-        devices.joinToString(prefix = "[", postfix = "]") { device ->
-            "{\"id\":" + device.id + ",\"type\":" + device.type + ",\"productName\":" + jsonString(device.productName?.toString()) + ",\"isSource\":" + device.isSource + ",\"isSink\":" + device.isSink + "}"
-        }
-    } catch (_: Exception) { null }
-
-    private fun sha256(file: File): String? = try {
-        if (!file.exists() || !file.isFile) return null
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
+    private fun audioDeviceInventoryJson(ctx: Context): String? {
+        return try {
+            val manager = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+            val devices = manager.getDevices(AudioManager.GET_DEVICES_ALL)
+            devices.joinToString(prefix = "[", postfix = "]") { device ->
+                "{\\\"id\\\":" + device.id + ",\\\"type\\\":" + device.type + ",\\\"productName\\\":" + jsonString(device.productName?.toString()) + ",\\\"isSource\\\":" + device.isSource + ",\\\"isSink\\\":" + device.isSink + "}"
             }
-        }
-        digest.digest().joinToString("") { "%02x".format(it) }
-    } catch (_: Exception) { null }
+        } catch (_: Exception) { null }
+    }
+
+    private fun sha256(file: File): String? {
+        return try {
+            if (!file.exists() || !file.isFile) return null
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) { null }
+    }
 
     private fun jsonString(value: String?): String = value?.let {
         "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
