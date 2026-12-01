@@ -469,8 +469,7 @@ private fun SingingStudioApp() {
                                 onFailure = { error -> "Stop failed: ${error.message ?: error.javaClass.simpleName}" }
                             )
                         },
-                        enabled = benchmarkState == PhysicalBenchmarkController.State.RUNNING ||
-                            benchmarkState == PhysicalBenchmarkController.State.FAILED,
+                        enabled = benchmarkState == PhysicalBenchmarkController.State.RUNNING,
                         modifier = Modifier.weight(1f)
                     ) { Text("Stop") }
                 }
