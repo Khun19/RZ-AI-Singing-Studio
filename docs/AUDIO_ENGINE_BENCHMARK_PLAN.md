@@ -121,3 +121,8 @@ The Oboe engine is not production-accepted until exact-head CI, native smoke tes
 - Counters reset at engine start. No audio samples are exported by this instrumentation.
 - Callback timing itself is a diagnostic approximation and instrumentation overhead is not separately calibrated.
 - B1 remains pending CI and device review; metrics availability and interpretation must be verified on the actual device.
+
+
+### CI trigger verification
+
+- B1 validation is tied to the exact pull-request head SHA; no acceptance claim is made until Android CI jobs and APK validation complete.
