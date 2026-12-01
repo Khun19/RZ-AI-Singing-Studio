@@ -1,7 +1,8 @@
 package com.rzstudio.singing
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Assert.assertTrue\nimport org.json.JSONObject
+import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -10,10 +11,13 @@ class PhysicalBenchmarkControllerSmokeTest {
     @Test fun controllerEmitsExplicitNotRunAcceptanceAndEngineEvidence() {
         PhysicalBenchmarkController().use { controller ->
             val evidence = controller.evidenceJson()
-            assertTrue(evidence.contains("\"schema\":\"rz-physical-benchmark-b2-v1\""))
-            assertTrue(evidence.contains("\"controllerState\":\"IDLE\""))
-            assertTrue(evidence.contains("\"physicalDeviceAcceptance\":\"NOT_RUN\""))
-            assertTrue(evidence.contains("\"engineDiagnostics\":{"))
+            val parsed = JSONObject(evidence)
+            assertTrue(parsed.getString("schema") == "rz-physical-benchmark-b2-v1")
+            assertTrue(parsed.getString("controllerState") == "IDLE")
+            assertTrue(parsed.getString("physicalDeviceAcceptance") == "NOT_RUN")
+            assertTrue(parsed.getJSONObject("provenance").has("sourceShaStatus"))
+            assertTrue(parsed.getJSONObject("provenance").has("apkSha256Status"))
+            assertTrue(parsed.getJSONObject("engineDiagnostics").has("running"))
         }
     }
 
