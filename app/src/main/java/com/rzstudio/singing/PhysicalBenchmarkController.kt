@@ -1,6 +1,7 @@
 package com.rzstudio.singing
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
 import java.io.File
@@ -24,6 +25,8 @@ class PhysicalBenchmarkController(
     private var failure: String? = null
     private var sessionStartElapsedMs: Long? = null
     private var sessionDurationMs: Long? = null
+    private var devicesAtStartJson: String? = null
+    private var devicesAtStopJson: String? = null
 
     @Synchronized fun start(): Int {
         check(state == State.IDLE || state == State.COMPLETE || state == State.FAILED) { "Cannot start from $state" }
@@ -31,6 +34,8 @@ class PhysicalBenchmarkController(
         startedAt = clock()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
         sessionDurationMs = null
+        devicesAtStartJson = context?.let { audioDeviceInventoryJson(it) }
+        devicesAtStopJson = null
         stoppedAt = null
         failure = null
         stopResult = null
@@ -53,6 +58,7 @@ class PhysicalBenchmarkController(
         val result = engine.stop()
         stopResult = result
         stoppedAt = clock()
+        devicesAtStopJson = context?.let { audioDeviceInventoryJson(it) }
         sessionDurationMs = sessionStartElapsedMs?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) }
         if (result == 0 && failure == null) state = State.COMPLETE else {
             failure = failure ?: "Engine stop returned $result"
@@ -67,7 +73,7 @@ class PhysicalBenchmarkController(
         val deviceJson = context?.let {
             "\"manufacturer\":${jsonString(Build.MANUFACTURER)},\"model\":${jsonString(Build.MODEL)},\"sdk\":${Build.VERSION.SDK_INT},\"packageName\":${jsonString(it.packageName)}"
         } ?: "\"deviceContext\":null"
-        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"sessionDurationMs":${sessionDurationMs ?: "null"},"failure":${jsonString(failure)},"provenance":{"sourceSha":${jsonString(sourceSha)},"sourceShaStatus":${jsonString(if (sourceSha == null) "NOT_SUPPLIED" else "SUPPLIED")},"apkSha256":${jsonString(apkSha)},"apkSha256Status":${jsonString(if (apkSha == null) "UNAVAILABLE" else "CALCULATED")},$deviceJson},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
+        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"sessionDurationMs":${sessionDurationMs ?: "null"},"failure":${jsonString(failure)},"deviceInventory":{"atStart":${devicesAtStartJson ?: "null"},"atStop":${devicesAtStopJson ?: "null"},"inventorySnapshotsOnly":true,"routeChangeTracking":"NOT_IMPLEMENTED"},"provenance":{"sourceSha":${jsonString(sourceSha)},"sourceShaStatus":${jsonString(if (sourceSha == null) "NOT_SUPPLIED" else "SUPPLIED")},"apkSha256":${jsonString(apkSha)},"apkSha256Status":${jsonString(if (apkSha == null) "UNAVAILABLE" else "CALCULATED")},$deviceJson},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
     }
 
     fun export(file: File): File {
@@ -80,6 +86,16 @@ class PhysicalBenchmarkController(
         if (state == State.RUNNING) stop()
         engine.close()
     }
+
+
+    @Suppress("DEPRECATION")
+    private fun audioDeviceInventoryJson(ctx: Context): String? = try {
+        val manager = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+        val devices = manager.getDevices(AudioManager.GET_DEVICES_ALL)
+        devices.joinToString(prefix = "[", postfix = "]") { device ->
+            "{\"id\":" + device.id + ",\"type\":" + device.type + ",\"productName\":" + jsonString(device.productName?.toString()) + ",\"isSource\":" + device.isSource + ",\"isSink\":" + device.isSink + "}"
+        }
+    } catch (_: Exception) { null }
 
     private fun sha256(file: File): String? = try {
         if (!file.exists() || !file.isFile) return null
