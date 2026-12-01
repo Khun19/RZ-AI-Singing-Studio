@@ -2,11 +2,16 @@ package com.rzstudio.singing
 
 import android.content.Context
 import android.media.AudioManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.os.Handler
+import android.os.Looper
 import android.os.Build
 import android.os.SystemClock
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** B2 controller for repeatable user-triggered benchmark sessions. */
 class PhysicalBenchmarkController(
@@ -27,6 +32,8 @@ class PhysicalBenchmarkController(
     private var sessionDurationMs: Long? = null
     private var devicesAtStartJson: String? = null
     private var devicesAtStopJson: String? = null
+    private val routeEvents = CopyOnWriteArrayList<String>()
+    private var registeredAudioDeviceCallback: AudioDeviceCallback? = null
 
     @Synchronized fun start(): Int {
         check(state == State.IDLE || state == State.COMPLETE || state == State.FAILED) { "Cannot start from $state" }
@@ -36,6 +43,8 @@ class PhysicalBenchmarkController(
         sessionDurationMs = null
         devicesAtStartJson = context?.let { audioDeviceInventoryJson(it) }
         devicesAtStopJson = null
+        routeEvents.clear()
+        registerDeviceCallback()
         stoppedAt = null
         failure = null
         stopResult = null
@@ -59,6 +68,7 @@ class PhysicalBenchmarkController(
         stopResult = result
         stoppedAt = clock()
         devicesAtStopJson = context?.let { audioDeviceInventoryJson(it) }
+        unregisterDeviceCallback()
         sessionDurationMs = sessionStartElapsedMs?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) }
         if (result == 0 && failure == null) state = State.COMPLETE else {
             failure = failure ?: "Engine stop returned $result"
@@ -73,7 +83,7 @@ class PhysicalBenchmarkController(
         val deviceJson = context?.let {
             "\"manufacturer\":${jsonString(Build.MANUFACTURER)},\"model\":${jsonString(Build.MODEL)},\"sdk\":${Build.VERSION.SDK_INT},\"packageName\":${jsonString(it.packageName)}"
         } ?: "\"deviceContext\":null"
-        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"sessionDurationMs":${sessionDurationMs ?: "null"},"failure":${jsonString(failure)},"deviceInventory":{"atStart":${devicesAtStartJson ?: "null"},"atStop":${devicesAtStopJson ?: "null"},"inventorySnapshotsOnly":true,"routeChangeTracking":"NOT_IMPLEMENTED"},"provenance":{"sourceSha":${jsonString(sourceSha)},"sourceShaStatus":${jsonString(if (sourceSha == null) "NOT_SUPPLIED" else "SUPPLIED")},"apkSha256":${jsonString(apkSha)},"apkSha256Status":${jsonString(if (apkSha == null) "UNAVAILABLE" else "CALCULATED")},$deviceJson},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
+        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"sessionDurationMs":${sessionDurationMs ?: "null"},"failure":${jsonString(failure)},"deviceInventory":{"atStart":${devicesAtStartJson ?: "null"},"atStop":${devicesAtStopJson ?: "null"},"inventorySnapshotsOnly":true,"routeChangeTracking":"ANDROID_AUDIO_DEVICE_CALLBACK_EVENTS"},"provenance":{"sourceSha":${jsonString(sourceSha)},"sourceShaStatus":${jsonString(if (sourceSha == null) "NOT_SUPPLIED" else "SUPPLIED")},"apkSha256":${jsonString(apkSha)},"apkSha256Status":${jsonString(if (apkSha == null) "UNAVAILABLE" else "CALCULATED")},$deviceJson},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
     }
 
     fun export(file: File): File {
@@ -83,10 +93,40 @@ class PhysicalBenchmarkController(
     }
 
     @Synchronized override fun close() {
-        if (state == State.RUNNING) stop()
+        if (state == State.RUNNING) stop() else unregisterDeviceCallback()
         engine.close()
     }
 
+
+    private fun registerDeviceCallback() {
+        val ctx = context ?: return
+        if (Build.VERSION.SDK_INT < 23 || registeredAudioDeviceCallback != null) return
+        val manager = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) { appendDeviceEvent("ADDED", addedDevices) }
+            override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) { appendDeviceEvent("REMOVED", removedDevices) }
+        }
+        try {
+            manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+            registeredAudioDeviceCallback = callback
+        } catch (t: Exception) {
+            routeEvents.add("{\"event\":\"REGISTER_FAILED\",\"error\":${jsonString(t.message ?: t.javaClass.simpleName)},\"at\":${jsonString(clock())}}")
+        }
+    }
+
+    private fun unregisterDeviceCallback() {
+        val ctx = context ?: return
+        val callback = registeredAudioDeviceCallback ?: return
+        try { (ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.unregisterAudioDeviceCallback(callback) } catch (_: Exception) { }
+        registeredAudioDeviceCallback = null
+    }
+
+    private fun appendDeviceEvent(event: String, devices: Array<AudioDeviceInfo>) {
+        val items = devices.joinToString(prefix = "[", postfix = "]") { d ->
+            "{\"id\":${d.id},\"type\":${d.type},\"productName\":${jsonString(d.productName?.toString())},\"isSource\":${d.isSource},\"isSink\":${d.isSink}}"
+        }
+        routeEvents.add("{\"event\":${jsonString(event)},\"at\":${jsonString(clock())},\"devices\":$items}")
+    }
 
     @Suppress("DEPRECATION")
     private fun audioDeviceInventoryJson(ctx: Context): String? = try {
