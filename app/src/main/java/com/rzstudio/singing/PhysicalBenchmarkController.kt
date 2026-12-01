@@ -58,9 +58,19 @@ class PhysicalBenchmarkController(
             throw t
         }
         startResult = result
-        if (result == 0) state = State.RUNNING else {
+        if (result == 0) {
+            state = State.RUNNING
+        } else {
             failure = "Engine start returned $result"
             state = State.FAILED
+            // A failed start is not an active session; release callback registration
+            // and capture terminal timing/evidence immediately.
+            stoppedAt = clock()
+            devicesAtStopJson = context?.let { audioDeviceInventoryJson(it) }
+            sessionDurationMs = sessionStartElapsedMs?.let {
+                (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L)
+            }
+            unregisterDeviceCallback()
         }
         return result
     }
