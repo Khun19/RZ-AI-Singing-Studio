@@ -1,7 +1,7 @@
 package com.rzstudio.singing
 
 import android.content.Context
-import android.os.Build
+import android.os.Build\nimport android.os.SystemClock
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -20,12 +20,12 @@ class PhysicalBenchmarkController(
     private var stoppedAt: String? = null
     private var startResult: Int? = null
     private var stopResult: Int? = null
-    private var failure: String? = null
+    private var failure: String? = null\n    private var sessionStartElapsedMs: Long? = null\n    private var sessionDurationMs: Long? = null
 
     @Synchronized fun start(): Int {
         check(state == State.IDLE || state == State.COMPLETE || state == State.FAILED) { "Cannot start from $state" }
         state = State.STARTING
-        startedAt = clock()
+        startedAt = clock()\n        sessionStartElapsedMs = SystemClock.elapsedRealtime()\n        sessionDurationMs = null
         stoppedAt = null
         failure = null
         stopResult = null
@@ -47,7 +47,7 @@ class PhysicalBenchmarkController(
         state = State.STOPPING
         val result = engine.stop()
         stopResult = result
-        stoppedAt = clock()
+        stoppedAt = clock()\n        sessionDurationMs = sessionStartElapsedMs?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) }
         if (result == 0 && failure == null) state = State.COMPLETE else {
             failure = failure ?: "Engine stop returned $result"
             state = State.FAILED
@@ -61,7 +61,7 @@ class PhysicalBenchmarkController(
         val deviceJson = context?.let {
             "\"manufacturer\":${jsonString(Build.MANUFACTURER)},\"model\":${jsonString(Build.MODEL)},\"sdk\":${Build.VERSION.SDK_INT},\"packageName\":${jsonString(it.packageName)}"
         } ?: "\"deviceContext\":null"
-        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"failure":${jsonString(failure)},"provenance":{"sourceSha":${jsonString(sourceSha)},"sourceShaStatus":${jsonString(if (sourceSha == null) "NOT_SUPPLIED" else "SUPPLIED")},"apkSha256":${jsonString(apkSha)},"apkSha256Status":${jsonString(if (apkSha == null) "UNAVAILABLE" else "CALCULATED")},$deviceJson},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
+        return """{"schema":"rz-physical-benchmark-b2-v1","controllerState":"$state","startedAt":${jsonString(startedAt)},"stoppedAt":${jsonString(stoppedAt)},"startResult":${startResult ?: "null"},"stopResult":${stopResult ?: "null"},"sessionDurationMs":${sessionDurationMs ?: "null"},"failure":${jsonString(failure)},"provenance":{"sourceSha":${jsonString(sourceSha)},"sourceShaStatus":${jsonString(if (sourceSha == null) "NOT_SUPPLIED" else "SUPPLIED")},"apkSha256":${jsonString(apkSha)},"apkSha256Status":${jsonString(if (apkSha == null) "UNAVAILABLE" else "CALCULATED")},$deviceJson},"physicalDeviceAcceptance":"NOT_RUN","engineDiagnostics":$native}"""
     }
 
     fun export(file: File): File {
