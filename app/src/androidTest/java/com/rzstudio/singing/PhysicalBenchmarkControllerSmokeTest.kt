@@ -23,8 +23,8 @@ class PhysicalBenchmarkControllerSmokeTest {
             assertTrue(parsed.getJSONObject("engineDiagnostics").has("inputDeviceId"))
             assertTrue(parsed.getJSONObject("engineDiagnostics").has("outputXRunCount"))
             assertTrue(parsed.getJSONObject("engineDiagnostics").has("inputXRunCount"))
-            assertTrue(parsed.getJSONObject("engineDiagnostics").has("outputXRunSupported")
-            assertTrue(parsed.getJSONObject("engineDiagnostics").has("inputXRunSupported")))
+            assertTrue(parsed.getJSONObject("engineDiagnostics").has("outputXRunSupported"))
+            assertTrue(parsed.getJSONObject("engineDiagnostics").has("inputXRunSupported"))
         }
     }
 
