@@ -6,8 +6,8 @@ Build on the B1 callback diagnostics (PR #31, base commit `4fe64503af7d6fd72cf78
 ## Controller requirements
 - Deterministic Start / Stop lifecycle and state machine (IDLE, STARTING, RUNNING, STOPPING, COMPLETE, FAILED).
 - Explicit AAudio request where supported; report actual Oboe backend, never label a request as a verified backend without checking stream properties.
-- Record negotiated output stream configuration: sample rate, channels, format, frames per burst, buffer size/capacity, output device ID when reliably available.
-- Capture Android audio-device inventory snapshots at session start/stop (device ID/type/product name/source/sink flags).
+- Record negotiated input/output stream configuration separately: sample rate, channels, format code, frames per burst, buffer size/capacity, backend, sharing mode, numeric stream device ID, and an explicit observed-route flag (true only when Oboe exposes a non-negative stream device ID). This is device-ID evidence, not a human-readable route-name guarantee.
+- Capture Android audio-device inventory snapshots at session start/stop (device ID/type/product name/source/sink flags). Stream route IDs/configuration are separate native Oboe evidence and are not inferred from inventory callbacks.
 - Subscribe to Android AudioDeviceCallback while a controller session is active and export add/remove events with timestamps and device metadata. These system device events are not proof of which device the Oboe streams are routed to; actual route verification remains unresolved.
 - Report input/output device IDs and Oboe stream XRun counters separately. XRun query errors/unavailable support must serialize as null with support status; never infer a measured zero.
 - Input configuration must be reported separately and only when an input stream is opened.
