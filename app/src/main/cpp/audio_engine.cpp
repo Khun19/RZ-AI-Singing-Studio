@@ -51,6 +51,12 @@ public:
         return taken;
     }
 
+    void reset() noexcept {
+        // Called only while streams are stopped; discard any stale session samples.
+        mRead.store(0, std::memory_order_relaxed);
+        mWrite.store(0, std::memory_order_relaxed);
+    }
+
     uint32_t availableToRead() const noexcept {
         return mWrite.load(std::memory_order_acquire) -
                mRead.load(std::memory_order_acquire);
@@ -94,6 +100,8 @@ public:
         for (auto &bucket : mCallbackDurationBuckets) bucket.store(0, std::memory_order_relaxed);
         mCallbackDurationMaxUs.store(0, std::memory_order_relaxed);
         mCapturedFrames.store(0, std::memory_order_relaxed);
+        mCaptureRing.reset();
+        mPlaybackRing.reset();
         mPlayedFrames.store(0, std::memory_order_relaxed);
 
         auto result = openStreamsLocked(oboe::SharingMode::Exclusive);
