@@ -152,7 +152,7 @@ class PhysicalBenchmarkController(
             val manager = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
             val devices = manager.getDevices(AudioManager.GET_DEVICES_ALL)
             devices.joinToString(prefix = "[", postfix = "]") { device ->
-                "{\\\"id\\\":" + device.id + ",\\\"type\\\":" + device.type + ",\\\"productName\\\":" + jsonString(device.productName?.toString()) + ",\\\"isSource\\\":" + device.isSource + ",\\\"isSink\\\":" + device.isSink + "}"
+                """{"id":${device.id},"type":${device.type},"productName":${jsonString(device.productName?.toString())},"isSource":${device.isSource},"isSink":${device.isSink}}"""
             }
         } catch (_: Exception) { null }
     }
