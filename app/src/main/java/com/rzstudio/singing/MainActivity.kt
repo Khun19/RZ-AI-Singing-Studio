@@ -408,6 +408,8 @@ private fun SingingStudioApp() {
                 }
             }
 
+            PhysicalBenchmarkPanel()
+
             StudioCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Icon(Icons.Default.GraphicEq, null, tint = StudioAccent)
