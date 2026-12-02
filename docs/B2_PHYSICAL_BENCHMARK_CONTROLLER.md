@@ -72,3 +72,15 @@ Build on the B1 callback diagnostics (PR #31, base commit `4fe64503af7d6fd72cf78
 - Oboe endpoint XRun counts and app ring-buffer shortfall/drop counters are different metrics and must remain separately named and interpreted.
 - Missing route, XRun, source SHA, APK SHA, or device evidence must be explicitly represented as unavailable, not guessed.
 - Keep PR draft until validation is complete.
+
+## Current implementation update — 2026-12-02
+
+- Added an in-app Physical Audio Benchmark panel with explicit Start/Stop controls.
+- Microphone permission is requested only when the user starts a benchmark. The UI states that capture is transient and no audio file is saved or uploaded.
+- Added Android document-picker JSON export so the user can save the evidence report locally.
+- Corrected device-inventory snapshot serialization to emit valid nested JSON and added an instrumentation test that parses the report with an Android context.
+- B1 exact-head CI: Run #236 passed for `4fe64503af7d6fd72cf787fa5a0080a5598cd46b`.
+- Previous B2 exact-head CI: Run #241 passed for `6f8635306937b973e8fa7ea173485af9747d4892`; its APK SHA-256 was `74d2d7ed850db5e32b340f329a42da91253365542307ad050fc5f61984aa91b0`.
+- Current updated PR #32 head: `e5ceac155e4f9bfdaf06a3c5d609031ad61280f3`; CI Run #252 is in progress. The previous Run #241 does not validate this newer head.
+- Physical Redmi M2007J22C acceptance remains `NOT_RUN`. Do not treat the in-app controller, emulator tests, or exported report schema as physical acceptance.
+- Source SHA is optional and currently reports `NOT_SUPPLIED` unless the build integration supplies it. APK SHA-256 is calculated from the installed APK.
