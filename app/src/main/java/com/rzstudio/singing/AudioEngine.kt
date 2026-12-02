@@ -27,6 +27,11 @@ class AudioEngine : Closeable {
     }
 
     @Synchronized
+    fun setDiagnosticMode(enabled: Boolean) {
+        nativeSetDiagnosticMode(requireHandle(), enabled)
+    }
+
+    @Synchronized
     fun readCapturedPcm(destination: FloatBuffer, maxSamples: Int = destination.remaining()): Int {
         requireDirectNativeBuffer(destination)
         require(maxSamples >= 0 && maxSamples <= destination.remaining())
@@ -74,6 +79,7 @@ class AudioEngine : Closeable {
     private external fun nativeStart(handle: Long): Int
     private external fun nativeStop(handle: Long): Int
     private external fun nativeSetMonitoring(handle: Long, enabled: Boolean)
+    private external fun nativeSetDiagnosticMode(handle: Long, enabled: Boolean)
     private external fun nativeReadCapturedPcm(handle: Long, destination: FloatBuffer, maxSamples: Int): Int
     private external fun nativeQueuePlaybackPcm(handle: Long, source: FloatBuffer, samples: Int): Int
     private external fun nativeDiagnostics(handle: Long): String
