@@ -94,6 +94,7 @@ public:
         if (mRunning.load(std::memory_order_acquire)) return oboe::Result::OK;
         closeStreamsLocked();
         mLastDiagnostics.clear();
+        mStreamSnapshotCapturedBeforeClose.store(false, std::memory_order_relaxed);
         mLastError.store(0, std::memory_order_relaxed);
         mCaptureDropped.store(0, std::memory_order_relaxed);
         mPlaybackUnderrun.store(0, std::memory_order_relaxed);
@@ -139,6 +140,7 @@ public:
         }
         // Preserve negotiated stream properties and endpoint XRun counters before
         // closeStreamsLocked() invalidates the stream handles.
+        mStreamSnapshotCapturedBeforeClose.store(true, std::memory_order_release);
         mLastDiagnostics = buildDiagnosticsLocked();
         closeStreamsLocked();
         return result;
@@ -245,7 +247,7 @@ private:
             << ",\"diagnosticMode\":" << (mDiagnosticMode.load() ? "true" : "false")
             << ",\"captureQueueMetricsApplicable\":" << (!mDiagnosticMode.load() ? "true" : "false")
             << ",\"playbackQueueMetricsApplicable\":" << (!mDiagnosticMode.load() ? "true" : "false")
-            << ",\"streamSnapshotCapturedBeforeClose\":" << (!mLastDiagnostics.empty() ? "true" : "false")
+            << ",\"streamSnapshotCapturedBeforeClose\":" << (mStreamSnapshotCapturedBeforeClose.load() ? "true" : "false")
             << ",\"sampleRate\":" << (mOutputStream ? mOutputStream->getSampleRate() : 0)
             << ",\"inputSampleRate\":" << (mInputStream ? mInputStream->getSampleRate() : 0)
             << ",\"inputChannels\":" << (mInputStream ? mInputStream->getChannelCount() : 0)
@@ -383,6 +385,7 @@ private:
     std::atomic<bool> mRunning{false};
     std::atomic<bool> mMonitoring{false};
     std::atomic<bool> mDiagnosticMode{false};
+    std::atomic<bool> mStreamSnapshotCapturedBeforeClose{false};
     std::atomic<float> mMonitorGain{0.8f};
     std::string mLastDiagnostics;
     std::atomic<int32_t> mLastError{0};
