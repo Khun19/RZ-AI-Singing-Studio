@@ -1,6 +1,7 @@
 package com.rzstudio.singing
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.json.JSONObject
 import org.junit.Test
@@ -37,6 +38,25 @@ class PhysicalBenchmarkControllerSmokeTest {
             assertTrue(parsed.getJSONObject("deviceInventory").getBoolean("inventorySnapshotsOnly"))
             assertTrue(parsed.getJSONObject("deviceInventory").getString("routeChangeTracking") == "ANDROID_AUDIO_DEVICE_CALLBACK_EVENTS")
             assertTrue(parsed.getJSONObject("deviceInventory").getJSONArray("events").length() == 0)
+        }
+    }
+
+    @Test fun deviceInventorySnapshotsAreValidJsonWhenContextAvailable() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        PhysicalBenchmarkController(context = context).use { controller ->
+            val parsed = JSONObject(controller.evidenceJson())
+            val inventory = parsed.getJSONObject("deviceInventory")
+            val devices = inventory.optJSONArray("atStart")
+            if (devices != null) {
+                for (index in 0 until devices.length()) {
+                    val device = devices.getJSONObject(index)
+                    assertTrue(device.has("id"))
+                    assertTrue(device.has("type"))
+                    assertTrue(device.has("productName"))
+                    assertTrue(device.has("isSource"))
+                    assertTrue(device.has("isSink"))
+                }
+            }
         }
     }
 
