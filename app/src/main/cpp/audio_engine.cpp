@@ -301,7 +301,7 @@ private:
         if (!stream) return true;
         oboe::StreamState state = stream->getState();
         for (int attempt = 0; attempt < 4 && state == oboe::StreamState::Stopping; ++attempt) {
-            oboe::StreamState nextState = oboe::StreamState::Unknown;
+            oboe::StreamState nextState = oboe::StreamState::Uninitialized;
             const auto waitResult = stream->waitForStateChange(
                 state, &nextState, 500'000'000LL);
             if (waitResult != oboe::Result::OK) break;
