@@ -95,6 +95,8 @@ public:
         closeStreamsLocked();
         mLastDiagnostics.clear();
         mStreamSnapshotCapturedBeforeClose.store(false, std::memory_order_relaxed);
+        mOutputStopped = false;
+        mInputStopped = false;
         mLastError.store(0, std::memory_order_relaxed);
         mCaptureDropped.store(0, std::memory_order_relaxed);
         mPlaybackUnderrun.store(0, std::memory_order_relaxed);
@@ -137,9 +139,14 @@ public:
         oboe::Result result = oboe::Result::OK;
         if (mInputStream && mOutputStream) {
             result = oboe::FullDuplexStream::stop();
+            mOutputStopped = waitUntilStopped(mOutputStream);
+            mInputStopped = waitUntilStopped(mInputStream);
+        } else {
+            mOutputStopped = !mOutputStream;
+            mInputStopped = !mInputStream;
         }
-        // Preserve negotiated stream properties and endpoint XRun counters before
-        // closeStreamsLocked() invalidates the stream handles.
+        // Preserve negotiated stream properties and endpoint XRun counters after
+        // stop requests complete (or timeout), but before closeStreamsLocked().
         mStreamSnapshotCapturedBeforeClose.store(true, std::memory_order_release);
         mLastDiagnostics = buildDiagnosticsLocked();
         closeStreamsLocked();
@@ -248,6 +255,8 @@ private:
             << ",\"captureQueueMetricsApplicable\":" << (!mDiagnosticMode.load() ? "true" : "false")
             << ",\"playbackQueueMetricsApplicable\":" << (!mDiagnosticMode.load() ? "true" : "false")
             << ",\"streamSnapshotCapturedBeforeClose\":" << (mStreamSnapshotCapturedBeforeClose.load() ? "true" : "false")
+            << ",\"outputStreamStopped\":" << (mOutputStopped ? "true" : "false")
+            << ",\"inputStreamStopped\":" << (mInputStopped ? "true" : "false")
             << ",\"sampleRate\":" << (mOutputStream ? mOutputStream->getSampleRate() : 0)
             << ",\"inputSampleRate\":" << (mInputStream ? mInputStream->getSampleRate() : 0)
             << ",\"inputChannels\":" << (mInputStream ? mInputStream->getChannelCount() : 0)
@@ -288,6 +297,19 @@ private:
     }
 
 private:
+    static bool waitUntilStopped(const std::shared_ptr<oboe::AudioStream> &stream) {
+        if (!stream) return true;
+        oboe::StreamState state = stream->getState();
+        for (int attempt = 0; attempt < 4 && state == oboe::StreamState::Stopping; ++attempt) {
+            oboe::StreamState nextState = oboe::StreamState::Unknown;
+            const auto waitResult = stream->waitForStateChange(
+                state, &nextState, 500'000'000LL);
+            if (waitResult != oboe::Result::OK) break;
+            state = nextState;
+        }
+        return state == oboe::StreamState::Stopped;
+    }
+
     static std::string xRunCountJson(const std::shared_ptr<oboe::AudioStream> &stream) {
         if (!stream || !stream->isXRunCountSupported()) return "null";
         const auto result = stream->getXRunCount();
@@ -386,6 +408,8 @@ private:
     std::atomic<bool> mMonitoring{false};
     std::atomic<bool> mDiagnosticMode{false};
     std::atomic<bool> mStreamSnapshotCapturedBeforeClose{false};
+    bool mOutputStopped{false};
+    bool mInputStopped{false};
     std::atomic<float> mMonitorGain{0.8f};
     std::string mLastDiagnostics;
     std::atomic<int32_t> mLastError{0};
