@@ -66,6 +66,15 @@ Build on the B1 callback diagnostics (PR #31, base commit `4fe64503af7d6fd72cf78
 7. JVM/native/instrumentation tests and exact-head CI.
 8. Physical Redmi M2007J22C/API 31 run; compare with API 35 emulator evidence. Physical acceptance remains separately reviewed.
 
+## Physical benchmark metric semantics and final snapshot
+
+- The physical benchmark runs the Oboe input/output streams in endpoint-diagnostic mode. It intentionally does not enqueue playback PCM or retain captured PCM in the app rings.
+- In this mode, capture-ring overflow and playback-queue starvation are not applicable. Serialize captureDroppedFrames, playbackUnderrunSamples, and captureQueueSamples as null, with explicit applicability flags; do not report these as hardware dropouts or underruns.
+- Keep endpoint XRun counters separate. Query supported Oboe XRun counters after requesting stream stop but before closing either stream.
+- Cache the final stream diagnostics before stream close. The exported post-stop report must retain negotiated sample rate, channel/format, device IDs, backend, sharing mode, XRun support/count and callback totals instead of reporting only CLOSED / -1.
+- streamSnapshotCapturedBeforeClose must be true only when that pre-close snapshot was captured.
+- This diagnostic mode is opt-in and defaults off, preserving the regular PCM ring-buffer path for production recording/playback.
+
 ## Safety / acceptance
 - No audio content is recorded, uploaded, or retained by this benchmark controller.
 - No production backend promotion or merge implied by CI.
