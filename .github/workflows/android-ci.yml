@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [main, feat/oboe-production-audio-engine]
+    branches: [main, feat/oboe-production-audio-engine, feat/issue-30-b1-audio-diagnostics, feat/issue-30-b2-physical-benchmark-controller]
   pull_request:
-    branches: [main, feat/oboe-production-audio-engine]
+    branches: [main, feat/oboe-production-audio-engine, feat/issue-30-b1-audio-diagnostics]
   workflow_dispatch:
 
 permissions:

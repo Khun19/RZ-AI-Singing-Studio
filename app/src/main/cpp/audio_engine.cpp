@@ -51,6 +51,12 @@ public:
         return taken;
     }
 
+    void reset() noexcept {
+        // Called only while streams are stopped; discard any stale session samples.
+        mRead.store(0, std::memory_order_relaxed);
+        mWrite.store(0, std::memory_order_relaxed);
+    }
+
     uint32_t availableToRead() const noexcept {
         return mWrite.load(std::memory_order_acquire) -
                mRead.load(std::memory_order_acquire);
@@ -87,6 +93,10 @@ public:
         std::lock_guard<std::mutex> guard(mLifecycleMutex);
         if (mRunning.load(std::memory_order_acquire)) return oboe::Result::OK;
         closeStreamsLocked();
+        mLastDiagnostics.clear();
+        mStreamSnapshotCapturedBeforeClose.store(false, std::memory_order_relaxed);
+        mOutputStopped = false;
+        mInputStopped = false;
         mLastError.store(0, std::memory_order_relaxed);
         mCaptureDropped.store(0, std::memory_order_relaxed);
         mPlaybackUnderrun.store(0, std::memory_order_relaxed);
@@ -94,6 +104,8 @@ public:
         for (auto &bucket : mCallbackDurationBuckets) bucket.store(0, std::memory_order_relaxed);
         mCallbackDurationMaxUs.store(0, std::memory_order_relaxed);
         mCapturedFrames.store(0, std::memory_order_relaxed);
+        mCaptureRing.reset();
+        mPlaybackRing.reset();
         mPlayedFrames.store(0, std::memory_order_relaxed);
 
         auto result = openStreamsLocked(oboe::SharingMode::Exclusive);
@@ -127,13 +139,26 @@ public:
         oboe::Result result = oboe::Result::OK;
         if (mInputStream && mOutputStream) {
             result = oboe::FullDuplexStream::stop();
+            mOutputStopped = waitUntilStopped(mOutputStream);
+            mInputStopped = waitUntilStopped(mInputStream);
+        } else {
+            mOutputStopped = !mOutputStream;
+            mInputStopped = !mInputStream;
         }
+        // Preserve negotiated stream properties and endpoint XRun counters after
+        // stop requests complete (or timeout), but before closeStreamsLocked().
+        mStreamSnapshotCapturedBeforeClose.store(true, std::memory_order_release);
+        mLastDiagnostics = buildDiagnosticsLocked();
         closeStreamsLocked();
         return result;
     }
 
     void setMonitoring(bool enabled) noexcept {
         mMonitoring.store(enabled, std::memory_order_release);
+    }
+
+    void setDiagnosticMode(bool enabled) noexcept {
+        mDiagnosticMode.store(enabled, std::memory_order_release);
     }
 
     uint32_t readCaptured(float *destination, uint32_t count) noexcept {
@@ -155,23 +180,32 @@ public:
         const int32_t outputSamples = numOutputFrames * kOutputChannels;
         std::fill(output, output + outputSamples, 0.0f);
 
+        const bool diagnosticMode = mDiagnosticMode.load(std::memory_order_acquire);
         if (input != nullptr && numInputFrames > 0) {
-            const uint32_t captured = mCaptureRing.write(
-                input, static_cast<uint32_t>(numInputFrames));
             mCapturedFrames.fetch_add(static_cast<uint64_t>(numInputFrames),
                                       std::memory_order_relaxed);
-            if (captured < static_cast<uint32_t>(numInputFrames)) {
-                mCaptureDropped.fetch_add(
-                    static_cast<uint64_t>(numInputFrames) - captured,
-                    std::memory_order_relaxed);
+            // The physical benchmark has no PCM consumer. Do not fill the capture
+            // ring and mislabel its expected overflow as a hardware capture dropout.
+            if (!diagnosticMode) {
+                const uint32_t captured = mCaptureRing.write(
+                    input, static_cast<uint32_t>(numInputFrames));
+                if (captured < static_cast<uint32_t>(numInputFrames)) {
+                    mCaptureDropped.fetch_add(
+                        static_cast<uint64_t>(numInputFrames) - captured,
+                        std::memory_order_relaxed);
+                }
             }
         }
 
-        const uint32_t playbackSamples = static_cast<uint32_t>(outputSamples);
-        const uint32_t playbackRead = mPlaybackRing.read(output, playbackSamples);
-        if (playbackRead < playbackSamples) {
-            mPlaybackUnderrun.fetch_add(playbackSamples - playbackRead,
-                                        std::memory_order_relaxed);
+        // The physical benchmark does not enqueue playback PCM. Output silence is
+        // intentional; an empty app queue is not an endpoint underrun/XRun.
+        if (!diagnosticMode) {
+            const uint32_t playbackSamples = static_cast<uint32_t>(outputSamples);
+            const uint32_t playbackRead = mPlaybackRing.read(output, playbackSamples);
+            if (playbackRead < playbackSamples) {
+                mPlaybackUnderrun.fetch_add(playbackSamples - playbackRead,
+                                            std::memory_order_relaxed);
+            }
         }
 
         if (input != nullptr && numInputFrames > 0 &&
@@ -206,13 +240,40 @@ public:
 
     std::string diagnostics() {
         std::lock_guard<std::mutex> guard(mLifecycleMutex);
+        if (!mLastDiagnostics.empty() && !mOutputStream && !mInputStream) {
+            return mLastDiagnostics;
+        }
+        return buildDiagnosticsLocked();
+    }
+
+private:
+    std::string buildDiagnosticsLocked() {
         std::ostringstream out;
         out << "{"
             << "\"running\":" << (mRunning.load() ? "true" : "false")
+            << ",\"diagnosticMode\":" << (mDiagnosticMode.load() ? "true" : "false")
+            << ",\"captureQueueMetricsApplicable\":" << (!mDiagnosticMode.load() ? "true" : "false")
+            << ",\"playbackQueueMetricsApplicable\":" << (!mDiagnosticMode.load() ? "true" : "false")
+            << ",\"streamSnapshotCapturedBeforeClose\":" << (mStreamSnapshotCapturedBeforeClose.load() ? "true" : "false")
+            << ",\"outputStreamStopped\":" << (mOutputStopped ? "true" : "false")
+            << ",\"inputStreamStopped\":" << (mInputStopped ? "true" : "false")
             << ",\"sampleRate\":" << (mOutputStream ? mOutputStream->getSampleRate() : 0)
             << ",\"inputSampleRate\":" << (mInputStream ? mInputStream->getSampleRate() : 0)
             << ",\"inputChannels\":" << (mInputStream ? mInputStream->getChannelCount() : 0)
             << ",\"outputChannels\":" << (mOutputStream ? mOutputStream->getChannelCount() : 0)
+            << ",\"outputDeviceId\":" << (mOutputStream ? mOutputStream->getDeviceId() : -1)
+            << ",\"inputDeviceId\":" << (mInputStream ? mInputStream->getDeviceId() : -1)
+            << ",\"outputStreamRouteObserved\":" << (mOutputStream && mOutputStream->getDeviceId() >= 0 ? "true" : "false")
+            << ",\"inputStreamRouteObserved\":" << (mInputStream && mInputStream->getDeviceId() >= 0 ? "true" : "false")
+            << ",\"outputStreamFormatCode\":" << (mOutputStream ? static_cast<int>(mOutputStream->getFormat()) : -1)
+            << ",\"inputStreamFormatCode\":" << (mInputStream ? static_cast<int>(mInputStream->getFormat()) : -1)
+            << ",\"inputFramesPerBurst\":" << (mInputStream ? mInputStream->getFramesPerBurst() : 0)
+            << ",\"inputBufferSizeFrames\":" << (mInputStream ? mInputStream->getBufferSizeInFrames() : 0)
+            << ",\"inputBufferCapacityFrames\":" << (mInputStream ? mInputStream->getBufferCapacityInFrames() : 0)
+            << ",\"outputXRunCount\":" << xRunCountJson(mOutputStream)
+            << ",\"inputXRunCount\":" << xRunCountJson(mInputStream)
+            << ",\"outputXRunSupported\":" << (mOutputStream && mOutputStream->isXRunCountSupported() ? "true" : "false")
+            << ",\"inputXRunSupported\":" << (mInputStream && mInputStream->isXRunCountSupported() ? "true" : "false")
             << ",\"framesPerBurst\":" << (mOutputStream ? mOutputStream->getFramesPerBurst() : 0)
             << ",\"bufferSizeFrames\":" << (mOutputStream ? mOutputStream->getBufferSizeInFrames() : 0)
             << ",\"bufferCapacityFrames\":" << (mOutputStream ? mOutputStream->getBufferCapacityInFrames() : 0)
@@ -227,15 +288,34 @@ public:
             << ",\"p95\":" << percentileUpperBound(0.95) << ",\"p99\":" << percentileUpperBound(0.99) << "}"
             << ",\"capturedFrames\":" << mCapturedFrames.load()
             << ",\"playedFrames\":" << mPlayedFrames.load()
-            << ",\"captureDroppedFrames\":" << mCaptureDropped.load()
-            << ",\"playbackUnderrunSamples\":" << mPlaybackUnderrun.load()
-            << ",\"captureQueueSamples\":" << mCaptureRing.availableToRead()
+            << ",\"captureDroppedFrames\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mCaptureDropped.load()))
+            << ",\"playbackUnderrunSamples\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mPlaybackUnderrun.load()))
+            << ",\"captureQueueSamples\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mCaptureRing.availableToRead()))
             << ",\"lastError\":" << mLastError.load()
             << "}";
         return out.str();
     }
 
 private:
+    static bool waitUntilStopped(const std::shared_ptr<oboe::AudioStream> &stream) {
+        if (!stream) return true;
+        oboe::StreamState state = stream->getState();
+        for (int attempt = 0; attempt < 4 && state == oboe::StreamState::Stopping; ++attempt) {
+            oboe::StreamState nextState = oboe::StreamState::Uninitialized;
+            const auto waitResult = stream->waitForStateChange(
+                state, &nextState, 500'000'000LL);
+            if (waitResult != oboe::Result::OK) break;
+            state = nextState;
+        }
+        return state == oboe::StreamState::Stopped;
+    }
+
+    static std::string xRunCountJson(const std::shared_ptr<oboe::AudioStream> &stream) {
+        if (!stream || !stream->isXRunCountSupported()) return "null";
+        const auto result = stream->getXRunCount();
+        return result ? std::to_string(result.value()) : "null";
+    }
+
     void recordCallbackDuration(uint64_t durationUs) noexcept {
         constexpr uint64_t bounds[] = {100, 250, 500, 1000, 2000, 5000, 10000};
         size_t bucket = 0;
@@ -326,7 +406,12 @@ private:
     StreamErrorCallback mErrorCallback;
     std::atomic<bool> mRunning{false};
     std::atomic<bool> mMonitoring{false};
+    std::atomic<bool> mDiagnosticMode{false};
+    std::atomic<bool> mStreamSnapshotCapturedBeforeClose{false};
+    bool mOutputStopped{false};
+    bool mInputStopped{false};
     std::atomic<float> mMonitorGain{0.8f};
+    std::string mLastDiagnostics;
     std::atomic<int32_t> mLastError{0};
     std::atomic<uint64_t> mCallbackCount{0};
     std::atomic<uint64_t> mCapturedFrames{0};
@@ -369,6 +454,12 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_rzstudio_singing_AudioEngine_nativeSetMonitoring(
         JNIEnv *, jobject, jlong handle, jboolean enabled) {
     if (auto *engine = fromHandle(handle)) engine->setMonitoring(enabled == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_rzstudio_singing_AudioEngine_nativeSetDiagnosticMode(
+        JNIEnv *, jobject, jlong handle, jboolean enabled) {
+    if (auto *engine = fromHandle(handle)) engine->setDiagnosticMode(enabled == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT jint JNICALL
