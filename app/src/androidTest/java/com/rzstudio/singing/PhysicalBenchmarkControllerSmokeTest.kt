@@ -60,6 +60,19 @@ class PhysicalBenchmarkControllerSmokeTest {
         }
     }
 
+    @Test fun diagnosticModeMarksUnconsumedPcmQueueMetricsNotApplicable() {
+        AudioEngine().use { engine ->
+            engine.setDiagnosticMode(true)
+            val diagnostics = JSONObject(engine.diagnostics())
+            assertTrue(diagnostics.getBoolean("diagnosticMode"))
+            assertTrue(!diagnostics.getBoolean("captureQueueMetricsApplicable"))
+            assertTrue(!diagnostics.getBoolean("playbackQueueMetricsApplicable"))
+            assertTrue(diagnostics.isNull("captureDroppedFrames"))
+            assertTrue(diagnostics.isNull("playbackUnderrunSamples"))
+            assertTrue(diagnostics.isNull("captureQueueSamples"))
+        }
+    }
+
     @Test fun controllerRejectsStopBeforeStart() {
         PhysicalBenchmarkController().use { controller ->
             try {
