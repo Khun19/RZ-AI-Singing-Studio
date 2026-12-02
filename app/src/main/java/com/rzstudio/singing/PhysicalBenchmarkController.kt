@@ -30,6 +30,7 @@ class PhysicalBenchmarkController(
     private var failure: String? = null
     private var sessionStartElapsedMs: Long? = null
     private var sessionDurationMs: Long? = null
+    private var finalEngineDiagnostics: String? = null
     private var devicesAtStartJson: String? = null
     private var devicesAtStopJson: String? = null
     private val routeEvents = CopyOnWriteArrayList<String>()
@@ -41,6 +42,7 @@ class PhysicalBenchmarkController(
         startedAt = clock()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
         sessionDurationMs = null
+        finalEngineDiagnostics = null
         devicesAtStartJson = context?.let { audioDeviceInventoryJson(it) }
         devicesAtStopJson = null
         routeEvents.clear()
@@ -48,13 +50,20 @@ class PhysicalBenchmarkController(
         stoppedAt = null
         failure = null
         stopResult = null
-        val result = try { engine.start() } catch (t: Throwable) {
+        val result = try {
+            // In benchmark mode, PCM queues have no producer/consumer by design.
+            // Keep endpoint XRun and callback metrics, but mark app-queue metrics N/A.
+            engine.setDiagnosticMode(true)
+            engine.start()
+        } catch (t: Throwable) {
+            finalEngineDiagnostics = runCatching { engine.diagnostics() }.getOrNull()
             failure = t.message ?: t.javaClass.simpleName
             state = State.FAILED
             stoppedAt = clock()
             devicesAtStopJson = context?.let { audioDeviceInventoryJson(it) }
             sessionDurationMs = sessionStartElapsedMs?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) }
             unregisterDeviceCallback()
+            runCatching { engine.setDiagnosticMode(false) }
             throw t
         }
         startResult = result
@@ -70,7 +79,9 @@ class PhysicalBenchmarkController(
             sessionDurationMs = sessionStartElapsedMs?.let {
                 (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L)
             }
+            finalEngineDiagnostics = runCatching { engine.diagnostics() }.getOrNull()
             unregisterDeviceCallback()
+            runCatching { engine.setDiagnosticMode(false) }
         }
         return result
     }
@@ -82,6 +93,9 @@ class PhysicalBenchmarkController(
         try {
             result = engine.stop()
             stopResult = result
+            // Native stop captures negotiated stream fields and XRun counters before
+            // closing streams; freeze that report for this controller session.
+            finalEngineDiagnostics = engine.diagnostics()
             if (result != 0 && failure == null) failure = "Engine stop returned $result"
         } catch (t: Throwable) {
             failure = failure ?: (t.message ?: t.javaClass.simpleName)
@@ -90,13 +104,17 @@ class PhysicalBenchmarkController(
             devicesAtStopJson = context?.let { audioDeviceInventoryJson(it) }
             unregisterDeviceCallback()
             sessionDurationMs = sessionStartElapsedMs?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) }
+            if (finalEngineDiagnostics == null) {
+                finalEngineDiagnostics = runCatching { engine.diagnostics() }.getOrNull()
+            }
+            runCatching { engine.setDiagnosticMode(false) }
             state = if (result == 0 && failure == null) State.COMPLETE else State.FAILED
         }
         return result
     }
 
     @Synchronized fun evidenceJson(): String {
-        val native = engine.diagnostics()
+        val native = finalEngineDiagnostics ?: engine.diagnostics()
         val apkSha = context?.let { sha256(File(it.applicationInfo.sourceDir)) }
         val deviceJson = context?.let {
             "\"manufacturer\":${jsonString(Build.MANUFACTURER)},\"model\":${jsonString(Build.MODEL)},\"sdk\":${Build.VERSION.SDK_INT},\"packageName\":${jsonString(it.packageName)}"
@@ -112,6 +130,7 @@ class PhysicalBenchmarkController(
 
     @Synchronized override fun close() {
         if (state == State.RUNNING) stop() else unregisterDeviceCallback()
+        runCatching { engine.setDiagnosticMode(false) }
         engine.close()
     }
 
