@@ -36,6 +36,7 @@ class PcmSessionTimelineTest {
         assertEquals(0L, timeline.trackFrameAt(500_000_000L, 24_000L))
         assertEquals(24_000L, timeline.trackFrameAt(1_000_000_000L, 24_000L))
         assertEquals(0L, timeline.trackFrameAt(1_000_000_000L, 60_000L))
+        assertEquals(0L, timeline.trackFrameAt(1_000_000_000L, Long.MAX_VALUE))
     }
 
     @Test(expected = IllegalArgumentException::class)
