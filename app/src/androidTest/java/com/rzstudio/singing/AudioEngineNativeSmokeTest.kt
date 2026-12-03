@@ -23,6 +23,34 @@ class AudioEngineNativeSmokeTest {
     }
 
     @Test
+    fun preparePlaybackSessionClearsStaleQueueAndAllowsFreshPrebuffer() {
+        AudioEngine().use { engine ->
+            val stale = directPcm(64)
+            repeat(64) { stale.put(0.1f) }
+            stale.flip()
+            assertEquals(64, engine.queuePlaybackPcm(stale))
+
+            assertEquals(0, engine.preparePlaybackSession())
+            assertTrue(engine.diagnostics().contains("\"playbackQueueSamples\":0"))
+
+            val fresh = directPcm(96)
+            repeat(96) { fresh.put(0.2f) }
+            fresh.flip()
+            assertEquals(96, engine.queuePlaybackPcm(fresh))
+            assertTrue(engine.diagnostics().contains("\"playbackQueueSamples\":96"))
+            assertTrue(engine.diagnostics().contains("\"playbackStartCaptureFrame\":-1"))
+            assertTrue(!engine.armPlayback(96))
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun playbackArmRequiresCompleteStereoSamplePairs() {
+        AudioEngine().use { engine ->
+            engine.armPlayback(3)
+        }
+    }
+
+    @Test
     fun playbackPcmQueueAcceptsDirectFloatBuffer() {
         AudioEngine().use { engine ->
             val pcm = ByteBuffer.allocateDirect(256 * 4)
@@ -55,6 +83,11 @@ class AudioEngineNativeSmokeTest {
             engine.queuePlaybackPcm(FloatBufferFactory.heap(16))
         }
     }
+
+    private fun directPcm(samples: Int) =
+        ByteBuffer.allocateDirect(samples * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
 
     private object FloatBufferFactory {
         fun heap(size: Int) = java.nio.FloatBuffer.allocate(size)
