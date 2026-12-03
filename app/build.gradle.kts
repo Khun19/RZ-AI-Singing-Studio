@@ -10,6 +10,11 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
+        val sourceCommitSha = providers.environmentVariable("SOURCE_COMMIT_SHA")
+            .orElse(providers.gradleProperty("SOURCE_COMMIT_SHA"))
+            .orElse("UNAVAILABLE")
+            .get()
+        buildConfigField("String", "SOURCE_COMMIT_SHA", "\"$sourceCommitSha\"")
         applicationId = "com.rzstudio.singing"
         minSdk = 31
         targetSdk = 35

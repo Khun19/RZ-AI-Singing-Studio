@@ -18,6 +18,14 @@ class PhysicalBenchmarkControllerSmokeTest {
             assertTrue(parsed.getString("physicalDeviceAcceptance") == "NOT_RUN")
             assertTrue(parsed.has("sessionDurationMs"))
             assertTrue(parsed.getJSONObject("provenance").has("sourceShaStatus"))
+            val sourceSha = parsed.getJSONObject("provenance").optString("sourceSha", "")
+            if (BuildConfig.SOURCE_COMMIT_SHA.matches(Regex("^[0-9a-fA-F]{40}$"))) {
+                assertTrue(sourceSha == BuildConfig.SOURCE_COMMIT_SHA)
+                assertTrue(parsed.getJSONObject("provenance").getString("sourceShaStatus") == "SUPPLIED")
+            } else {
+                assertTrue(sourceSha.isEmpty())
+                assertTrue(parsed.getJSONObject("provenance").getString("sourceShaStatus") == "NOT_SUPPLIED")
+            }
             assertTrue(parsed.getJSONObject("provenance").has("apkSha256Status"))
             assertTrue(parsed.getJSONObject("engineDiagnostics").has("running"))
             assertTrue(parsed.getJSONObject("engineDiagnostics").has("outputDeviceId"))
