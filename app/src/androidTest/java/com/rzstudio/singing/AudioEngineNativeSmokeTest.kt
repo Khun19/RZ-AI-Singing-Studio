@@ -1,15 +1,25 @@
 package com.rzstudio.singing
 
+import android.Manifest
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Rule
+import org.json.JSONObject
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AudioEngineNativeSmokeTest {
+    @get:Rule
+    val recordAudioPermission: GrantPermissionRule =
+        GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+
     @Test
     fun nativeLibraryLoadsAndReportsClosedEngine() {
         AudioEngine().use { engine ->
@@ -40,6 +50,57 @@ class AudioEngineNativeSmokeTest {
             assertTrue(engine.diagnostics().contains("\"playbackQueueSamples\":96"))
             assertTrue(engine.diagnostics().contains("\"playbackStartCaptureFrame\":-1"))
             assertTrue(!engine.armPlayback(96))
+        }
+    }
+
+    @Test
+    fun preparedStereoQueueSurvivesStartAndArmsOnlyAtThresholdThenCapturesCallbackFrame() {
+        AudioEngine().use { engine ->
+            assertEquals(0, engine.preparePlaybackSession())
+
+            // 500 ms of stereo PCM at 48 kHz. The callback must not consume it
+            // before armPlayback() accepts the complete pre-buffer threshold.
+            val prebufferSamples = 48_000
+            val prebuffer = directPcm(prebufferSamples)
+            repeat(prebufferSamples) { prebuffer.put(0.05f) }
+            prebuffer.flip()
+            assertEquals(prebufferSamples, engine.queuePlaybackPcm(prebuffer))
+
+            assertEquals(0, engine.start())
+            try {
+                val afterStart = JSONObject(engine.diagnostics())
+                assertEquals(
+                    "Prepared PCM must survive Engine Start",
+                    prebufferSamples,
+                    afterStart.getInt("playbackQueueSamples")
+                )
+                assertFalse(engine.armPlayback(prebufferSamples + 2))
+                assertFalse(JSONObject(engine.diagnostics()).getBoolean("playbackArmed"))
+
+                assertTrue(engine.armPlayback(prebufferSamples))
+                val deadline = SystemClock.elapsedRealtime() + 5_000
+                var diagnostics = JSONObject(engine.diagnostics())
+                while (diagnostics.getLong("playbackStartCaptureFrame") < 0L &&
+                    SystemClock.elapsedRealtime() < deadline
+                ) {
+                    SystemClock.sleep(10)
+                    diagnostics = JSONObject(engine.diagnostics())
+                }
+
+                assertTrue(
+                    "A real Oboe callback must record the first playback capture frame",
+                    diagnostics.getLong("playbackStartCaptureFrame") >= 0L
+                )
+                assertTrue("Callback must have run", diagnostics.getLong("callbacks") > 0L)
+                assertTrue(
+                    "Capture frame counter must advance beyond the recorded start boundary",
+                    diagnostics.getLong("capturedFrames") >
+                        diagnostics.getLong("playbackStartCaptureFrame")
+                )
+                assertTrue("Playback callback must consume queued PCM", diagnostics.getLong("playedFrames") > 0L)
+            } finally {
+                engine.stop()
+            }
         }
     }
 
