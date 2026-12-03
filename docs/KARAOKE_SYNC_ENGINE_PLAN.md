@@ -24,14 +24,17 @@
 
 ## Confirmed integration hazard
 
-The current Oboe `AudioEngine.start()` resets both capture and playback rings before opening streams. Therefore, a controller cannot simply pre-buffer decoded backing PCM and then call `start()`: the queued backing audio would be discarded. Before implementing the session controller, add an explicit stopped-state queue-preparation/reset API and define its lifecycle so that:
-- each new session starts with empty queues;
-- playback pre-buffer survives the subsequent stream start;
-- capture state and diagnostics reset at the correct boundary;
-- stale queued samples cannot leak between sessions; and
-- the physical benchmark's diagnostic behavior remains unchanged.
+The original Oboe `AudioEngine.start()` reset both PCM rings, which would discard a pre-buffered backing track. The first implementation slice now adds an explicit lifecycle contract:
+- `preparePlaybackSession()` is allowed only after streams are fully torn down; it clears stale capture/playback PCM and session counters.
+- The producer can queue decoded stereo PCM while the engine is stopped.
+- A prepared playback queue is preserved by the next `start()`; unprepared starts retain the legacy reset behavior used by the physical benchmark.
+- Playback remains silent and does not count app-queue underruns until `armPlayback(minimumBufferedSamples)` succeeds.
+- Arming requires a running engine, a positive even sample count (complete interleaved stereo pairs), and sufficient queued samples.
+- The first armed callback records the capture-frame index at the playback start boundary; diagnostics expose the armed state and frame index.
+- Preparing is rejected while streams are running or still owned by the engine, preventing a reset race after callback failure.
+- Physical benchmark mode remains unarmed and continues to treat intentional silence as non-underrun.
 
-This is a verified source-level finding, not a runtime test result. The controller implementation is blocked on resolving and testing this lifecycle contract.
+The code path and API have been added, and instrumentation coverage currently checks stale-queue clearing, fresh pre-buffer queueing, stopped-state arm rejection and stereo-pair validation. The critical queue-preservation-through-start and first-callback frame capture still require runtime instrumentation and exact-head CI; they are not yet accepted.
 
 ## Threading and reliability rules
 
