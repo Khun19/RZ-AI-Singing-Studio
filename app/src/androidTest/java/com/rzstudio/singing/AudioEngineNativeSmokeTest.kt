@@ -2,6 +2,7 @@ package com.rzstudio.singing
 
 import android.Manifest
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import java.nio.ByteBuffer
@@ -24,11 +25,11 @@ class AudioEngineNativeSmokeTest {
     fun nativeLibraryLoadsAndReportsClosedEngine() {
         AudioEngine().use { engine ->
             val diagnostics = engine.diagnostics()
-            assertTrue(diagnostics.contains("\"running\":false"))
-            assertTrue(diagnostics.contains("\"actualBackend\":\"CLOSED\""))
-            assertTrue(diagnostics.contains("\"callbackDurationBuckets\":[0,0,0,0,0,0,0,0]"))
-            assertTrue(diagnostics.contains("\"callbackDurationMaxUs\":0"))
-            assertTrue(diagnostics.contains("\"callbackDurationPercentilesApproxUs\""))
+            assertTrue(diagnostics.contains("\\"running\\":false"))
+            assertTrue(diagnostics.contains("\\"actualBackend\\":\\"CLOSED\\""))
+            assertTrue(diagnostics.contains("\\"callbackDurationBuckets\\":[0,0,0,0,0,0,0,0]"))
+            assertTrue(diagnostics.contains("\\"callbackDurationMaxUs\\":0"))
+            assertTrue(diagnostics.contains("\\"callbackDurationPercentilesApproxUs\\""))
         }
     }
 
@@ -41,14 +42,14 @@ class AudioEngineNativeSmokeTest {
             assertEquals(64, engine.queuePlaybackPcm(stale))
 
             assertEquals(0, engine.preparePlaybackSession())
-            assertTrue(engine.diagnostics().contains("\"playbackQueueSamples\":0"))
+            assertTrue(engine.diagnostics().contains("\\"playbackQueueSamples\\":0"))
 
             val fresh = directPcm(96)
             repeat(96) { fresh.put(0.2f) }
             fresh.flip()
             assertEquals(96, engine.queuePlaybackPcm(fresh))
-            assertTrue(engine.diagnostics().contains("\"playbackQueueSamples\":96"))
-            assertTrue(engine.diagnostics().contains("\"playbackStartCaptureFrame\":-1"))
+            assertTrue(engine.diagnostics().contains("\\"playbackQueueSamples\\":96"))
+            assertTrue(engine.diagnostics().contains("\\"playbackStartCaptureFrame\\":-1"))
             assertTrue(!engine.armPlayback(96))
         }
     }
@@ -87,6 +88,10 @@ class AudioEngineNativeSmokeTest {
                     diagnostics = JSONObject(engine.diagnostics())
                 }
 
+                // Persist the actual native callback snapshot in the test log so
+                // CI's uploaded logcat artifact contains inspectable evidence.
+                Log.i("AudioEngineNativeSmokeTest", "KARA001_CALLBACK_EVIDENCE $diagnostics")
+
                 assertTrue(
                     "A real Oboe callback must record the first playback capture frame",
                     diagnostics.getLong("playbackStartCaptureFrame") >= 0L
@@ -97,7 +102,14 @@ class AudioEngineNativeSmokeTest {
                     diagnostics.getLong("capturedFrames") >
                         diagnostics.getLong("playbackStartCaptureFrame")
                 )
-                assertTrue("Playback callback must consume queued PCM", diagnostics.getLong("playedFrames") > 0L)
+                assertTrue(
+                    "Playback callback must consume queued PCM samples",
+                    diagnostics.getInt("playbackQueueSamples") < prebufferSamples
+                )
+                assertTrue(
+                    "Playback callback must report output frames",
+                    diagnostics.getLong("playedFrames") > 0L
+                )
             } finally {
                 engine.stop()
             }
