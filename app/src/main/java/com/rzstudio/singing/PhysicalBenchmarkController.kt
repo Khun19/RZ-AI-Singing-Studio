@@ -16,7 +16,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** B2 controller for repeatable user-triggered benchmark sessions. */
 class PhysicalBenchmarkController(
     private val context: Context? = null,
-    private val sourceSha: String? = null,
+    private val sourceSha: String? = BuildConfig.SOURCE_COMMIT_SHA.takeIf {
+        it.matches(Regex("^[0-9a-fA-F]{40}$"))
+    },
     private val engine: AudioEngine = AudioEngine(),
     private val clock: () -> String = { Instant.now().toString() }
 ) : AutoCloseable {
