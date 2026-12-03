@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  SOURCE_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
 concurrency:
   group: android-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -159,8 +162,6 @@ jobs:
   build-debug:
     name: Build debug APK
     runs-on: ubuntu-latest
-    env:
-      SOURCE_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     needs: [unit-tests, instrumentation-tests]
     steps:
       - uses: actions/checkout@v4
