@@ -14,6 +14,25 @@ import java.nio.FloatBuffer
 class AudioEngine : Closeable {
     private var handle: Long = nativeCreate()
 
+    /**
+     * Clears stale PCM state while stopped. Queue backing PCM after this call and
+     * before start(); nativeStart preserves this prepared playback queue.
+     */
+    @Synchronized
+    fun preparePlaybackSession(): Int = nativePreparePlaybackSession(requireHandle())
+
+    /**
+     * Starts audible playback only after the requested interleaved stereo
+     * pre-buffer is available. The count is Float samples, not audio frames.
+     */
+    @Synchronized
+    fun armPlayback(minimumBufferedSamples: Int): Boolean {
+        require(minimumBufferedSamples > 0 && minimumBufferedSamples % 2 == 0) {
+            "minimumBufferedSamples must be a positive number of stereo samples"
+        }
+        return nativeArmPlayback(requireHandle(), minimumBufferedSamples)
+    }
+
     @Synchronized
     fun start(): Int = nativeStart(requireHandle())
 
@@ -76,6 +95,8 @@ class AudioEngine : Closeable {
     }
 
     private external fun nativeCreate(): Long
+    private external fun nativePreparePlaybackSession(handle: Long): Int
+    private external fun nativeArmPlayback(handle: Long, minimumBufferedSamples: Int): Boolean
     private external fun nativeStart(handle: Long): Int
     private external fun nativeStop(handle: Long): Int
     private external fun nativeSetMonitoring(handle: Long, enabled: Boolean)
