@@ -158,7 +158,9 @@ public:
 
     oboe::Result preparePlaybackSession() {
         std::lock_guard<std::mutex> guard(mLifecycleMutex);
-        if (mRunning.load(std::memory_order_acquire)) return oboe::Result::ErrorInvalidState;
+        if (mRunning.load(std::memory_order_acquire) || mOutputStream || mInputStream) {
+            return oboe::Result::ErrorInvalidState;
+        }
         mCaptureRing.reset();
         mPlaybackRing.reset();
         mCaptureDropped.store(0, std::memory_order_relaxed);
@@ -323,6 +325,7 @@ private:
             << ",\"playbackStartCaptureFrame\":" << mPlaybackStartCaptureFrame.load()
             << ",\"captureDroppedFrames\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mCaptureDropped.load()))
             << ",\"playbackUnderrunSamples\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mPlaybackUnderrun.load()))
+            << ",\"playbackQueueSamples\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mPlaybackRing.availableToRead()))
             << ",\"captureQueueSamples\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mCaptureRing.availableToRead()))
             << ",\"lastError\":" << mLastError.load()
             << "}";
