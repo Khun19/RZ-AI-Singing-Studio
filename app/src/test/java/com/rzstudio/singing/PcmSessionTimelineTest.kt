@@ -18,7 +18,7 @@ class PcmSessionTimelineTest {
 
         assertEquals(24_000L, timeline.framesAt(500_000_000L))
         assertEquals(12_000L, timeline.framesAt(250_000_000L))
-        assertEquals(48_000L, timeline.framesAt(999_999_999L))
+        assertEquals(47_999L, timeline.framesAt(999_999_999L))
     }
 
     @Test
