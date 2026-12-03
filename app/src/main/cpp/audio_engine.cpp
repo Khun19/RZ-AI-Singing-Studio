@@ -104,8 +104,11 @@ public:
         for (auto &bucket : mCallbackDurationBuckets) bucket.store(0, std::memory_order_relaxed);
         mCallbackDurationMaxUs.store(0, std::memory_order_relaxed);
         mCapturedFrames.store(0, std::memory_order_relaxed);
+        const bool preservePreparedPlayback = mPlaybackSessionPrepared.exchange(false, std::memory_order_acq_rel);
         mCaptureRing.reset();
-        mPlaybackRing.reset();
+        if (!preservePreparedPlayback) mPlaybackRing.reset();
+        mPlaybackArmed.store(false, std::memory_order_relaxed);
+        mPlaybackStartCaptureFrame.store(-1, std::memory_order_relaxed);
         mPlayedFrames.store(0, std::memory_order_relaxed);
 
         auto result = openStreamsLocked(oboe::SharingMode::Exclusive);
@@ -153,6 +156,31 @@ public:
         return result;
     }
 
+    oboe::Result preparePlaybackSession() {
+        std::lock_guard<std::mutex> guard(mLifecycleMutex);
+        if (mRunning.load(std::memory_order_acquire) || mOutputStream || mInputStream) {
+            return oboe::Result::ErrorInvalidState;
+        }
+        mCaptureRing.reset();
+        mPlaybackRing.reset();
+        mCaptureDropped.store(0, std::memory_order_relaxed);
+        mPlaybackUnderrun.store(0, std::memory_order_relaxed);
+        mCapturedFrames.store(0, std::memory_order_relaxed);
+        mPlayedFrames.store(0, std::memory_order_relaxed);
+        mPlaybackArmed.store(false, std::memory_order_relaxed);
+        mPlaybackStartCaptureFrame.store(-1, std::memory_order_relaxed);
+        mPlaybackSessionPrepared.store(true, std::memory_order_release);
+        return oboe::Result::OK;
+    }
+
+    bool armPlayback(uint32_t minimumBufferedSamples) noexcept {
+        if (!mRunning.load(std::memory_order_acquire) || minimumBufferedSamples == 0 ||
+            (minimumBufferedSamples & 1u) != 0u) return false;
+        if (mPlaybackRing.availableToRead() < minimumBufferedSamples) return false;
+        mPlaybackArmed.store(true, std::memory_order_release);
+        return true;
+    }
+
     void setMonitoring(bool enabled) noexcept {
         mMonitoring.store(enabled, std::memory_order_release);
     }
@@ -178,12 +206,13 @@ public:
         auto *output = static_cast<float *>(outputData);
         const auto *input = static_cast<const float *>(inputData);
         const int32_t outputSamples = numOutputFrames * kOutputChannels;
+        uint64_t captureFrameStart = mCapturedFrames.load(std::memory_order_relaxed);
         std::fill(output, output + outputSamples, 0.0f);
 
         const bool diagnosticMode = mDiagnosticMode.load(std::memory_order_acquire);
         if (input != nullptr && numInputFrames > 0) {
-            mCapturedFrames.fetch_add(static_cast<uint64_t>(numInputFrames),
-                                      std::memory_order_relaxed);
+            captureFrameStart = mCapturedFrames.fetch_add(static_cast<uint64_t>(numInputFrames),
+                                                           std::memory_order_relaxed);
             // The physical benchmark has no PCM consumer. Do not fill the capture
             // ring and mislabel its expected overflow as a hardware capture dropout.
             if (!diagnosticMode) {
@@ -199,7 +228,11 @@ public:
 
         // The physical benchmark does not enqueue playback PCM. Output silence is
         // intentional; an empty app queue is not an endpoint underrun/XRun.
-        if (!diagnosticMode) {
+        if (!diagnosticMode && mPlaybackArmed.load(std::memory_order_acquire)) {
+            int64_t unsetFrame = -1;
+            mPlaybackStartCaptureFrame.compare_exchange_strong(
+                unsetFrame, static_cast<int64_t>(captureFrameStart),
+                std::memory_order_release, std::memory_order_relaxed);
             const uint32_t playbackSamples = static_cast<uint32_t>(outputSamples);
             const uint32_t playbackRead = mPlaybackRing.read(output, playbackSamples);
             if (playbackRead < playbackSamples) {
@@ -288,8 +321,11 @@ private:
             << ",\"p95\":" << percentileUpperBound(0.95) << ",\"p99\":" << percentileUpperBound(0.99) << "}"
             << ",\"capturedFrames\":" << mCapturedFrames.load()
             << ",\"playedFrames\":" << mPlayedFrames.load()
+            << ",\"playbackArmed\":" << (mPlaybackArmed.load() ? "true" : "false")
+            << ",\"playbackStartCaptureFrame\":" << mPlaybackStartCaptureFrame.load()
             << ",\"captureDroppedFrames\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mCaptureDropped.load()))
             << ",\"playbackUnderrunSamples\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mPlaybackUnderrun.load()))
+            << ",\"playbackQueueSamples\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mPlaybackRing.availableToRead()))
             << ",\"captureQueueSamples\":" << (mDiagnosticMode.load() ? "null" : std::to_string(mCaptureRing.availableToRead()))
             << ",\"lastError\":" << mLastError.load()
             << "}";
@@ -407,6 +443,9 @@ private:
     std::atomic<bool> mRunning{false};
     std::atomic<bool> mMonitoring{false};
     std::atomic<bool> mDiagnosticMode{false};
+    std::atomic<bool> mPlaybackSessionPrepared{false};
+    std::atomic<bool> mPlaybackArmed{false};
+    std::atomic<int64_t> mPlaybackStartCaptureFrame{-1};
     std::atomic<bool> mStreamSnapshotCapturedBeforeClose{false};
     bool mOutputStopped{false};
     bool mInputStopped{false};
@@ -448,6 +487,24 @@ extern "C" JNIEXPORT jint JNICALL
 Java_com_rzstudio_singing_AudioEngine_nativeStop(JNIEnv *, jobject, jlong handle) {
     auto *engine = fromHandle(handle);
     return engine == nullptr ? static_cast<jint>(oboe::Result::ErrorNull) : static_cast<jint>(engine->stop());
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_rzstudio_singing_AudioEngine_nativePreparePlaybackSession(
+        JNIEnv *, jobject, jlong handle) {
+    auto *engine = fromHandle(handle);
+    return engine == nullptr ? static_cast<jint>(oboe::Result::ErrorNull)
+                             : static_cast<jint>(engine->preparePlaybackSession());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_rzstudio_singing_AudioEngine_nativeArmPlayback(
+        JNIEnv *, jobject, jlong handle, jint minimumBufferedSamples) {
+    auto *engine = fromHandle(handle);
+    if (engine == nullptr || minimumBufferedSamples <= 0 ||
+        (minimumBufferedSamples & 1) != 0) return JNI_FALSE;
+    return engine->armPlayback(static_cast<uint32_t>(minimumBufferedSamples))
+        ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
