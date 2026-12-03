@@ -31,7 +31,8 @@ internal class PcmSessionTimeline(
     /** Maps a timestamp to a track-local frame after its measured start offset. */
     fun trackFrameAt(timestampNanos: Long, trackStartOffsetFrames: Long): Long {
         require(trackStartOffsetFrames >= 0L) { "trackStartOffsetFrames must not be negative" }
-        return (framesAt(timestampNanos) - trackStartOffsetFrames).coerceAtLeast(0L)
+        val sessionFrames = framesAt(timestampNanos)
+        return if (trackStartOffsetFrames >= sessionFrames) 0L else sessionFrames - trackStartOffsetFrames
     }
 
     companion object {
