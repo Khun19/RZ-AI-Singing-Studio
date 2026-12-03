@@ -22,6 +22,17 @@
 7. Align using measured timestamps/frame counts; do not assume the two tracks are aligned merely because they started in the same UI action.
 8. Mix only after the session is stopped and source tracks are safely flushed. Preserve both original tracks if mix/export fails.
 
+## Confirmed integration hazard
+
+The current Oboe `AudioEngine.start()` resets both capture and playback rings before opening streams. Therefore, a controller cannot simply pre-buffer decoded backing PCM and then call `start()`: the queued backing audio would be discarded. Before implementing the session controller, add an explicit stopped-state queue-preparation/reset API and define its lifecycle so that:
+- each new session starts with empty queues;
+- playback pre-buffer survives the subsequent stream start;
+- capture state and diagnostics reset at the correct boundary;
+- stale queued samples cannot leak between sessions; and
+- the physical benchmark's diagnostic behavior remains unchanged.
+
+This is a verified source-level finding, not a runtime test result. The controller implementation is blocked on resolving and testing this lifecycle contract.
+
 ## Threading and reliability rules
 
 - Oboe callbacks must remain allocation-free, lock-free, and free of disk/network/codec/UI work.
