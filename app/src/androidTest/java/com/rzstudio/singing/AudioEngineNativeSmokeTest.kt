@@ -25,11 +25,11 @@ class AudioEngineNativeSmokeTest {
     fun nativeLibraryLoadsAndReportsClosedEngine() {
         AudioEngine().use { engine ->
             val diagnostics = engine.diagnostics()
-            assertTrue(diagnostics.contains("\\"running\\":false"))
-            assertTrue(diagnostics.contains("\\"actualBackend\\":\\"CLOSED\\""))
-            assertTrue(diagnostics.contains("\\"callbackDurationBuckets\\":[0,0,0,0,0,0,0,0]"))
-            assertTrue(diagnostics.contains("\\"callbackDurationMaxUs\\":0"))
-            assertTrue(diagnostics.contains("\\"callbackDurationPercentilesApproxUs\\""))
+            assertTrue(diagnostics.contains("\"running\":false"))
+            assertTrue(diagnostics.contains("\"actualBackend\":\"CLOSED\""))
+            assertTrue(diagnostics.contains("\"callbackDurationBuckets\":[0,0,0,0,0,0,0,0]"))
+            assertTrue(diagnostics.contains("\"callbackDurationMaxUs\":0"))
+            assertTrue(diagnostics.contains("\"callbackDurationPercentilesApproxUs\""))
         }
     }
 
@@ -42,14 +42,14 @@ class AudioEngineNativeSmokeTest {
             assertEquals(64, engine.queuePlaybackPcm(stale))
 
             assertEquals(0, engine.preparePlaybackSession())
-            assertTrue(engine.diagnostics().contains("\\"playbackQueueSamples\\":0"))
+            assertTrue(engine.diagnostics().contains("\"playbackQueueSamples\":0"))
 
             val fresh = directPcm(96)
             repeat(96) { fresh.put(0.2f) }
             fresh.flip()
             assertEquals(96, engine.queuePlaybackPcm(fresh))
-            assertTrue(engine.diagnostics().contains("\\"playbackQueueSamples\\":96"))
-            assertTrue(engine.diagnostics().contains("\\"playbackStartCaptureFrame\\":-1"))
+            assertTrue(engine.diagnostics().contains("\"playbackQueueSamples\":96"))
+            assertTrue(engine.diagnostics().contains("\"playbackStartCaptureFrame\":-1"))
             assertTrue(!engine.armPlayback(96))
         }
     }
